@@ -3,7 +3,7 @@ Drone Simulation and Search
 
 Member List:
 
--Jackson Haynes
--Xinzhe Yu
--Conrad Robinson
+- Jackson Haynes
+- Xinzhe Yu
+- Conrad Robinson
 - Dakota Roth
