@@ -10,5 +10,5 @@ Member List:
 - Conrad Robinson
 - Dakota Roth
 - Shubham Belakone
-
+- Haiden Taylor
   
