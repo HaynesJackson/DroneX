@@ -7,3 +7,6 @@ Member List:
 - Xinzhe Yu
 - Conrad Robinson
 - Dakota Roth
+- Shubham Belakone
+
+  
