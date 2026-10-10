@@ -1,0 +1,13 @@
+# Roboflow API credentials
+.env
+
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+
+# Generated camera images
+camera_images/
+
+# Webots generated project files
+*.wbproj
