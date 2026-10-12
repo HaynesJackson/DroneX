@@ -1,4 +1,4 @@
-s# S06: Obstacle Detection with Lidar
+# S06: Obstacle Detection with Lidar
 Owner: Shubham Belakone
 Capability: 6. Obstacle detection and avoidance
 
