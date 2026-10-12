@@ -1,0 +1,34 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/humans/pedestrian/protos/Pedestrian.proto"
+
+WorldInfo {
+}
+Viewpoint {
+  orientation -0.11055361433669884 -0.6055809771911839 0.7880669885366746 5.82791011548583
+  position -7.675643071463258 4.737731540376235 4.397211877816471
+}
+TexturedBackground {
+}
+TexturedBackgroundLight {
+}
+RectangleArena {
+}
+Robot {
+  translation 0 0 2
+  children [
+    Camera {
+      fieldOfView 1
+      width 640
+      height 480
+    }
+  ]
+  controller "camera_controller"
+}
+Pedestrian {
+  translation 6.77 0 1.27
+  rotation 0 0 1 -2.8797953071795863
+}

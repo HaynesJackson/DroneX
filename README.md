@@ -11,4 +11,4 @@ Member List:
 - Dakota Roth
 - Shubham Belakone
 - Haiden Taylor
-  
+- Alessandra Blank

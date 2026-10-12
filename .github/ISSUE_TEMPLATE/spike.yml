@@ -1,0 +1,160 @@
+name: Technical Spike
+description: Time-boxed experiment to answer one technical question
+title: "Spike[##]: <can X do Y?>"
+labels: ["spike"]
+projects: ["CS361-2026-Fall-Term/10"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A spike is a small, disposable experiment that reduces uncertainty. It is not production code.
+        Fill in the planning sections now. Add the **Results** sections by editing this issue when the spike is done.
+
+  - type: dropdown
+    id: capability
+    attributes:
+      label: Capability
+      description: Which PA1 capability does this spike support?
+      options:
+        - 1. Mission initialization
+        - 2. Initial search plan execution
+        - 3. Search environment definition
+        - 4. Drone representation
+        - 5. Autonomous navigation
+        - 6. Obstacle detection and avoidance
+        - 7. Operator guidance
+        - 8. Operator interface presentation
+        - 9. Mission status reporting
+        - 10. Missing-person detection
+        - 11. Missing-person representation
+    validations:
+      required: true
+
+  - type: input
+    id: candidate
+    attributes:
+      label: Candidate component / approach
+      description: What are you testing?
+      placeholder: "e.g. Webots Lidar node + Python controller"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: strategy
+    attributes:
+      label: Reuse / Extend / Develop / Integrate
+      description: Your best guess going in. The spike may change it.
+      options:
+        - Reuse
+        - Extend
+        - Develop
+        - Integrate
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Technical question
+      description: One specific, answerable question. This should be a question, not a task like "set up X".
+      placeholder: "Can [component] do [specific thing] under [condition], well enough to meet [requirement]?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: risk
+    attributes:
+      label: Risk / uncertainty
+      description: What could make this not work? What do we still need to prove?
+      placeholder: |
+        - The default model may not expose what we need
+        - Performance may be too slow for the use case
+        - Integration with [other component] is unproven
+    validations:
+      required: true
+
+  - type: input
+    id: timebox
+    attributes:
+      label: Time box
+      description: When will you stop, whether or not it works?
+      placeholder: "e.g. 4 hours, results by Friday's 4pm meeting"
+    validations:
+      required: true
+
+  - type: textarea
+    id: experiment
+    attributes:
+      label: Planned experiment
+      description: The smallest test that answers the question.
+      placeholder: |
+        1. Set up [minimal scenario]
+        2. Run [action]
+        3. Record [measurement]
+    validations:
+      required: true
+
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The observable outcome that tells you the spike is finished.
+      placeholder: "e.g. Drone spawns, hovers, and logs position to a CSV, or we can show why it can't"
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_evidence
+    attributes:
+      label: Expected evidence
+      description: What you will attach or commit under spikes/.
+      placeholder: "e.g. controller script, console log or CSV, screenshot, short screen recording"
+    validations:
+      required: true
+
+  - type: input
+    id: owner
+    attributes:
+      label: Owner
+      description: Your GitHub username. Also assign yourself in the sidebar.
+      placeholder: "@your-username"
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        ## Results
+        Leave these blank when creating the issue. Edit the issue and fill them in after the experiment.
+
+  - type: textarea
+    id: result_experiment
+    attributes:
+      label: Experiment performed
+      description: What you actually did, if it differs from the plan.
+  - type: input
+    id: result_evidence
+    attributes:
+      label: Evidence link
+      placeholder: "spikes/<spike-name>/README.md or PR link"
+  - type: textarea
+    id: result_learned
+    attributes:
+      label: What we learned
+  - type: dropdown
+    id: result_decision
+    attributes:
+      label: Preliminary decision
+      options:
+        - Pending
+        - Use
+        - Extend / Customize
+        - Integrate
+        - Develop
+        - Reject / Investigate alternative
+      default: 0
+  - type: textarea
+    id: result_followups
+    attributes:
+      label: Follow-ups for PA3
