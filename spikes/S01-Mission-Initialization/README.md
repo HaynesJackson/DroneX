@@ -61,3 +61,11 @@ Additional evidence:
 Use and extend.
 
 JSON-based mission configuration is feasible for mission initialization and can be extended later with additional mission parameters such as search area, waypoints, and operator-provided information.
+
+## What We Learned
+
+- A JSON file can define mission initialization parameters outside of the Webots controller.
+- The Webots Python controller can validate mission input before starting the drone.
+- The configured search altitude can directly control drone initialization behavior.
+- Invalid mission parameters can be rejected before flight begins.
+- The current hover behavior is sufficient for feasibility testing, but altitude state reporting can be refined later.
