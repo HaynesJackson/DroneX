@@ -29,8 +29,8 @@ WorldInfo {
   }
 }
 Viewpoint {
-  orientation -0.03132509357312057 -0.004229724205027985 0.9995002991224087 2.901671340011777
-  position 6.704185261373549 -1.7402100429436234 0.9587893223866001
+  orientation -0.036362307805341235 -0.003447449150306004 0.9993327262055546 2.891638724984649
+  position 6.68808361566851 -1.77739983417833 0.9981457444253699
   near 0.2
   follow "Mavic 2 PRO"
   followSmoothness 0.2
@@ -46,8 +46,27 @@ Floor {
   appearance SandyGround {
   }
 }
-Pedestrian {
+DEF MISSING_PERSON Pedestrian {
   translation 0 1.76 1.27
+  name "Missing-person"
+  controllerArgs [
+    ""
+    "--speed=1.5"
+    "--trajectory=5 1, 4 4, 1 5, -2 4, -3 1, -2 -2, 1 -3, 4 -2"
+  ]
+  rightLegAngle -0.6592727272727325
+  rightLowerLegAngle 0.5918181818181688
+  rightFootAngle -0.25527272727274064
+  leftLegAngle 0.12363636363639896
+  leftLowerLegAngle 0.5916363636363212
+  leftFootAngle -0.029272727272732488
+  rightArmAngle 0.6476363636363703
+  rightLowerArmAngle -0.40618181818181487
+  rightHandAngle 0.14181818181818925
+  leftArmAngle -0.6760000000000081
+  leftLowerArmAngle -0.1489090909090987
+  leftHandAngle 0.03490909090908644
+  headAngle 0.11618181818181483
 }
 Road {
   translation -43.8 9.2 0.01
@@ -163,4 +182,9 @@ Mavic2Pro {
       near 0.2
     }
   ]
+}
+Robot {
+  name "person_supervisor"
+  controller "person_supervisor"
+  supervisor TRUE
 }
