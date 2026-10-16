@@ -29,8 +29,8 @@ WorldInfo {
   }
 }
 Viewpoint {
-  orientation -0.036362307805341235 -0.003447449150306004 0.9993327262055546 2.891638724984649
-  position 6.68808361566851 -1.77739983417833 0.9981457444253699
+  orientation -0.03636230340308445 -0.0034475813245480776 0.9993327259097606 2.8916439679013544
+  position 2.736230992662591 -0.7654898300767708 0.7090363665505015
   near 0.2
   follow "Mavic 2 PRO"
   followSmoothness 0.2
@@ -50,23 +50,22 @@ DEF MISSING_PERSON Pedestrian {
   translation 0 1.76 1.27
   name "Missing-person"
   controllerArgs [
-    ""
+    "--trajectory=-5.5 5.3, -6.4 7.4, -8.5 8.3, -10.6 7.4, -11.5 5.3, -10.6 3.2, -8.5 2.3, -6.4 3.2"
     "--speed=1.5"
-    "--trajectory=5 1, 4 4, 1 5, -2 4, -3 1, -2 -2, 1 -3, 4 -2"
+    ""
   ]
-  rightLegAngle -0.6592727272727325
-  rightLowerLegAngle 0.5918181818181688
-  rightFootAngle -0.25527272727274064
-  leftLegAngle 0.12363636363639896
-  leftLowerLegAngle 0.5916363636363212
-  leftFootAngle -0.029272727272732488
-  rightArmAngle 0.6476363636363703
-  rightLowerArmAngle -0.40618181818181487
-  rightHandAngle 0.14181818181818925
-  leftArmAngle -0.6760000000000081
-  leftLowerArmAngle -0.1489090909090987
-  leftHandAngle 0.03490909090908644
-  headAngle 0.11618181818181483
+  rightLegAngle -0.659090909090909
+  rightLowerLegAngle 1.4654545454545453
+  rightFootAngle 0.07
+  leftLegAngle -0.312727272727273
+  leftLowerLegAngle 0.5345454545454548
+  rightArmAngle -0.3854545454545456
+  rightLowerArmAngle -0.05818181818181813
+  rightHandAngle 0.0763636363636364
+  leftArmAngle 0.39272727272727287
+  leftLowerArmAngle -0.4081818181818182
+  leftHandAngle -0.061818181818181765
+  headAngle 0.1472727272727273
 }
 Road {
   translation -43.8 9.2 0.01
@@ -175,6 +174,19 @@ Forest {
 Mavic2Pro {
   translation 0 0 0.1
   rotation 0 0 1 3.141590777218456
+  controller "mavic2pro_patrol"
+  bodySlot [
+    Display {
+      name "lidar display"
+      width 512
+      height 1
+    }
+    Lidar {
+      translation 0 0 -0.05
+      numberOfLayers 1
+      maxRange 20
+    }
+  ]
   cameraSlot [
     Camera {
       width 400
