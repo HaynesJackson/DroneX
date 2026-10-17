@@ -1,0 +1,48 @@
+"""Holds the drone's current state. One instance, owned by the controller."""
+
+from enum import Enum
+
+class MissionState(Enum):
+    IDLE = "idle"
+    SEARCHING = "searching"
+    INVESTIGATING = "investigating"
+    FOUND = "found"
+
+class DroneState:
+    def __init__(self):
+        # Where the drone is, updated from sensors each tick
+        self.position = [0.0, 0.0, 0.0]
+        self.heading = 0.0
+        self.altitude = 0.0
+        self.is_moving = False
+
+        # What it is doing
+        self.mission_state = MissionState.IDLE
+        self.current_task = None
+        self.task_stack = []
+        self.destination = None
+        self.reached_location = False
+
+        # What it has sensed
+        self.obstacle_ahead = False
+        self.person_detected = False
+
+        # Bumped each time a command is accepted, so the UI can confirm
+        self.last_command_id = 0
+
+    def to_dict(self):
+        """Convert to plain types so it can be sent as JSON.""" 
+        return {
+            "position": self.position,
+            "heading": self.heading,
+            "altitude": self.altitude,
+            "is_moving": self.is_moving,
+            "mission_state": self.mission_state.value, #convert enum to plain type
+            "current_task": self.current_task,
+            "task_stack": self.task_stack,
+            "destination": self.destination,
+            "reached_location": self.reached_location,
+            "obstacle_ahead": self.obstacle_ahead,
+            "person_detected": self.person_detected,
+            "last_command_id": self.last_command_id,
+        }

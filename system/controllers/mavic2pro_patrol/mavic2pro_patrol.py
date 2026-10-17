@@ -17,6 +17,12 @@
    This demonstrates how to go to specific world coordinates using its GPS, imu and gyroscope.
    The drone reaches a given altitude and patrols from waypoint to waypoint."""
 
+
+from drone_state import DroneState # Drone state PR4 
+import threading
+from flask import Flask, jsonify, request
+
+
 from controller import Robot
 import sys
 try:
@@ -52,6 +58,9 @@ class Mavic (Robot):
 
         self.time_step = int(self.getBasicTimeStep())
 
+        # Drone state
+        self.state = DroneState()
+
         # Get and enable devices.
         self.camera = self.getDevice("camera")
         self.camera.enable(self.time_step)
@@ -67,6 +76,15 @@ class Mavic (Robot):
         self.lidar.enablePointCloud()
         
         self.avoid_direction = 0   # 0 = not currently avoiding
+
+        # Commands from the Flask thread land here; the main loop picks
+        # them up and clears it. 
+        # It holds one dict shaped like:
+        #   {"type": "FlyA-B", "params": {"cords": [x, y,]}}
+        # "type" says which operation to run, "params" carries whatever
+        # that operation needs. The main loop reads this, switches on
+        # "type", and clears the slot back to None.
+        self.pending_command = None
         
         
         self.front_left_motor = self.getDevice("front left propeller")
@@ -164,9 +182,16 @@ class Mavic (Robot):
             x_pos, y_pos, altitude = self.gps.getValues()
             roll_acceleration, pitch_acceleration, _ = self.gyro.getValues()
             self.set_position([x_pos, y_pos, altitude, roll, pitch, yaw])
+
+            # Publish sensor readings into the shared state.
+            self.state.position = [x_pos, y_pos, altitude]
+            self.state.heading = yaw
+            self.state.altitude = altitude
+
                 # Read Lidar 
             ranges = self.lidar.getRangeImage()
 
+            
             # Look at the middle third of the scan.
             middle = len(ranges) // 2
             band_width = len(ranges) // 8
@@ -175,6 +200,18 @@ class Mavic (Robot):
             closest_ahead = min(forward_band)
             obstacle_detected = closest_ahead < self.OBSTACLE_THRESHOLD
 
+            # Publish Lidar readings into the shared state.
+            self.state.obstacle_ahead = obstacle_detected
+
+
+            # Consume pending_command from FLASK
+            if self.pending_command != None:
+                command_type = self.pending_command["type"]
+                params = self.pending_command["params"]
+                print("got command:", command_type, params)
+
+                self.pending_command = None
+            
             # Move to target 
             if altitude > self.target_altitude - 1:
                 # as soon as it reach the target altitude, compute the disturbances to go to the given waypoints.
@@ -219,4 +256,35 @@ class Mavic (Robot):
 # To use this controller, the basicTimeStep should be set to 8 and the defaultDamping
 # with a linear and angular damping both of 0.5
 robot = Mavic()
+
+# Flask
+app = Flask(__name__)
+
+@app.route("/state", methods=["GET"])
+def get_state():
+    """Return the current drone state as JSON."""
+    return jsonify(robot.state.to_dict())
+
+@app.route("/command", methods=["POST"])
+def post_command():
+    """Accept a command from the operator interface."""
+    command = request.json
+    robot.pending_command = command
+    robot.state.last_command_id += 1 # Bumps counter as acknowledgment 
+    return jsonify({"status": "accepted", "command_id": robot.state.last_command_id})
+
+
+def run_server():
+    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
+
+
+# Flask blocks, runs on own thread. 
+# daemon=True: dies when the controller does.
+server_thread = threading.Thread(target=run_server, daemon=True)
+server_thread.start()
+
+# Haiden add CV thread here
+# cv_thread = threading.Thread(target= , deamon=True)
+# cv_thread.start()
+
 robot.run()

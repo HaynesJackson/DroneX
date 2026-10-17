@@ -6,6 +6,7 @@ The walking skeleton for PA3 Lives in this folder.
 
 Download and install webots
 
+```pip install flask numpy```
 
 ## Demo
 
@@ -19,4 +20,5 @@ Drawing of :
 - how they are connected;
 - how information or control flows through the prototype.
 - This should remain lightweight. The purpose is to help explain the integration, not to produce a detailed formal architecture document.
+
 
