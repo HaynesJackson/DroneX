@@ -247,7 +247,7 @@ app = Flask(__name__)
 @app.route("/state", methods=["GET"])
 def get_state():
     """Return the current drone state as JSON."""
-    return jsonify(vars(robot.state))
+    return jsonify(robot.state.to_dict())
 
 
 def run_server():
