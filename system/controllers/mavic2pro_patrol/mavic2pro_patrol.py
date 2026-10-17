@@ -17,7 +17,10 @@
    This demonstrates how to go to specific world coordinates using its GPS, imu and gyroscope.
    The drone reaches a given altitude and patrols from waypoint to waypoint."""
 
-from drone_state import DroneState
+
+from drone_state import DroneState # Drone state PR4 
+import threading
+from flask import Flask, jsonify   
 
 
 from controller import Robot
@@ -191,7 +194,7 @@ class Mavic (Robot):
 
             # Publish Lidar readings into the shared state.
             self.state.obstacle_ahead = obstacle_detected
-            print(self.state.position, self.state.obstacle_ahead)
+            
 
             # Move to target 
             if altitude > self.target_altitude - 1:
@@ -237,4 +240,27 @@ class Mavic (Robot):
 # To use this controller, the basicTimeStep should be set to 8 and the defaultDamping
 # with a linear and angular damping both of 0.5
 robot = Mavic()
+
+# Flask
+app = Flask(__name__)
+
+@app.route("/state", methods=["GET"])
+def get_state():
+    """Return the current drone state as JSON."""
+    return jsonify(vars(robot.state))
+
+
+def run_server():
+    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
+
+
+# Flask blocks, runs on own thread. 
+# daemon=True: dies when the controller does.
+server_thread = threading.Thread(target=run_server, daemon=True)
+server_thread.start()
+
+# Haiden add CV thread here
+# cv_thread = threading.Thread(target= , deamon=True)
+# cv_thread.start()
+
 robot.run()
