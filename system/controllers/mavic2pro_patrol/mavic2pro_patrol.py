@@ -20,7 +20,7 @@
 
 from drone_state import DroneState # Drone state PR4 
 import threading
-from flask import Flask, jsonify   
+from flask import Flask, jsonify, request
 
 
 from controller import Robot
@@ -76,6 +76,15 @@ class Mavic (Robot):
         self.lidar.enablePointCloud()
         
         self.avoid_direction = 0   # 0 = not currently avoiding
+
+        # Commands from the Flask thread land here; the main loop picks
+        # them up and clears it. 
+        # It holds one dict shaped like:
+        #   {"type": "FlyA-B", "params": {"cords": [x, y,]}}
+        # "type" says which operation to run, "params" carries whatever
+        # that operation needs. The main loop reads this, switches on
+        # "type", and clears the slot back to None.
+        self.pending_command = None
         
         
         self.front_left_motor = self.getDevice("front left propeller")
@@ -248,6 +257,14 @@ app = Flask(__name__)
 def get_state():
     """Return the current drone state as JSON."""
     return jsonify(robot.state.to_dict())
+
+@app.route("/command", methods=["POST"])
+def post_command():
+    """Accept a command from the operator interface."""
+    command = request.json
+    robot.pending_command = command
+    robot.state.last_command_id += 1 # Bumps counter as acknowledgment 
+    return jsonify({"status": "accepted", "command_id": robot.state.last_command_id})
 
 
 def run_server():
