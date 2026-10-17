@@ -144,7 +144,9 @@ class Mavic (Robot):
             try:
                 results = self.detection_future.result()
                 annotated = self.detection_frame.copy()
-                print(f"Detected {len(results)} persons.")
+
+                #Share detection status with Dronstate.py
+                self.state.person_detected = len(results) > 0
 
                 for box, score in zip(results.xyxy, results.confidence):
                     x1, y1, x2, y2 = map(int, box)
