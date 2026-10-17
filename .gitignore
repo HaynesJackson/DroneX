@@ -3,3 +3,5 @@
 *.obj
 *.d
 .*.wbproj
+__pycache__/
+*.pyc

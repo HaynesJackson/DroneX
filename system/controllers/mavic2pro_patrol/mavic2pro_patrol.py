@@ -17,6 +17,9 @@
    This demonstrates how to go to specific world coordinates using its GPS, imu and gyroscope.
    The drone reaches a given altitude and patrols from waypoint to waypoint."""
 
+from drone_state import DroneState
+
+
 from controller import Robot
 import sys
 try:
@@ -51,6 +54,9 @@ class Mavic (Robot):
         Robot.__init__(self)
 
         self.time_step = int(self.getBasicTimeStep())
+
+        # Drone state
+        self.state = DroneState()
 
         # Get and enable devices.
         self.camera = self.getDevice("camera")
@@ -164,8 +170,16 @@ class Mavic (Robot):
             x_pos, y_pos, altitude = self.gps.getValues()
             roll_acceleration, pitch_acceleration, _ = self.gyro.getValues()
             self.set_position([x_pos, y_pos, altitude, roll, pitch, yaw])
+
+            # Publish sensor readings into the shared state.
+            self.state.position = [x_pos, y_pos, altitude]
+            self.state.heading = yaw
+            self.state.altitude = altitude
+
                 # Read Lidar 
             ranges = self.lidar.getRangeImage()
+
+            
 
             # Look at the middle third of the scan.
             middle = len(ranges) // 2
@@ -174,6 +188,10 @@ class Mavic (Robot):
 
             closest_ahead = min(forward_band)
             obstacle_detected = closest_ahead < self.OBSTACLE_THRESHOLD
+
+            # Publish Lidar readings into the shared state.
+            self.state.obstacle_ahead = obstacle_detected
+            print(self.state.position, self.state.obstacle_ahead)
 
             # Move to target 
             if altitude > self.target_altitude - 1:
