@@ -17,6 +17,12 @@
    This demonstrates how to go to specific world coordinates using its GPS, imu and gyroscope.
    The drone reaches a given altitude and patrols from waypoint to waypoint."""
 
+# Haidens addition: RF-DETR Missing person detection
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from rfdetr import RFDETRLarge
+import cv2
+# End of Addition
 
 from drone_state import DroneState # Drone state PR4 
 import threading
@@ -103,6 +109,75 @@ class Mavic (Robot):
         self.target_position = [0, 0, 0]
         self.target_index = 0
         self.target_altitude = 0
+
+        # Haiden addition:
+        self.setup_person_detection()
+
+        # Haiden addition: RF-DETR
+        # Adds object detection to the camera feed without changing flight logic
+        # Only the camera read and visualization use the Webots/main thread
+
+    def setup_person_detection(self):
+        #Load local model weights and config
+        project = Path(__file__).resolve().parents[2]
+        weights = project / "models" / "weights.pt"
+        self.detection_folder = project / "camera_images"
+        self.detection_folder.mkdir(parents=True, exist_ok=True)
+
+        self.last_detection_capture = -1.0
+        self.detection_future = None
+        self.detection_frame = None
+
+        print("Loading RF-DETR model...", flush=True)
+        self.detection_model = RFDETRLarge(pretrain_weights=str(weights), num_classes=1)
+        print("RF-DETR model loaded.", flush=True)
+        self.detection_executor = ThreadPoolExecutor(max_workers=1)
+
+    def detect_person(self, frame):
+        # Run RF-DETR detection on the frame
+        rgb_image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        return self.detection_model.predict(rgb_image, threshold=0.5)
+
+    def update_person_detection(self):
+        # Finished Inference is read on the main thread
+        if self.detection_future is not None and self.detection_future.done():
+            try:
+                results = self.detection_future.result()
+                annotated = self.detection_frame.copy()
+                print(f"Detected {len(results)} persons.")
+
+                for box, score in zip(results.xyxy, results.confidence):
+                    x1, y1, x2, y2 = map(int, box)
+                    cv2.rectangle(annotated, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                    label = f"Person: {score:.2%}"
+                    cv2.putText(annotated, label, (x1, max(y1 - 10, 20)),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+                    print(label)
+
+                cv2.imwrite(str(self.detection_folder / "drone_detection.png"), annotated)
+                cv2.imshow("Drone Detection", annotated)
+            except Exception as error:
+                print(f"Error during detection: {error}")
+            finally:
+                self.detection_future = None
+                self.detection_frame = None
+
+        # Capture once per second; Never queues more than one inference at a time
+        if self.getTime() - self.last_detection_capture >= 1.0:
+            if self.detection_future is None:
+                raw = self.camera.getImage()
+                if raw is not None:
+                    width = self.camera.getWidth()
+                    height = self.camera.getHeight()
+                    bgra = np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 4))
+                    image = cv2.cvtColor(bgra, cv2.COLOR_BGRA2BGR)
+                    self.detection_frame = image.copy()
+                    self.detection_future = self.detection_executor.submit(self.detect_person, image.copy())
+            self.last_detection_capture = self.getTime()
+
+        cv2.waitKey(1)  # Needed for OpenCV window to update
+# End of Haidens addition
+                        
 
     def set_position(self, pos):
         """
@@ -252,6 +327,8 @@ class Mavic (Robot):
             self.rear_left_motor.setVelocity(-rear_left_motor_input)
             self.rear_right_motor.setVelocity(rear_right_motor_input)
 
+            # Haiden addition: RF-DETR process camera without waiting for inference
+            self.update_person_detection()
 
 # To use this controller, the basicTimeStep should be set to 8 and the defaultDamping
 # with a linear and angular damping both of 0.5
@@ -282,9 +359,5 @@ def run_server():
 # daemon=True: dies when the controller does.
 server_thread = threading.Thread(target=run_server, daemon=True)
 server_thread.start()
-
-# Haiden add CV thread here
-# cv_thread = threading.Thread(target= , deamon=True)
-# cv_thread.start()
 
 robot.run()
