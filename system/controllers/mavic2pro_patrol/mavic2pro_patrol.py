@@ -192,7 +192,6 @@ class Mavic (Robot):
             ranges = self.lidar.getRangeImage()
 
             
-
             # Look at the middle third of the scan.
             middle = len(ranges) // 2
             band_width = len(ranges) // 8
@@ -203,8 +202,16 @@ class Mavic (Robot):
 
             # Publish Lidar readings into the shared state.
             self.state.obstacle_ahead = obstacle_detected
-            
 
+
+            # Consume pending_command from FLASK
+            if self.pending_command is not None:
+                command_type = self.pending_command["type"]
+                params = self.pending_command["params"]
+                print("got command:", command_type, params)
+
+                self.pending_command = None
+            
             # Move to target 
             if altitude > self.target_altitude - 1:
                 # as soon as it reach the target altitude, compute the disturbances to go to the given waypoints.
