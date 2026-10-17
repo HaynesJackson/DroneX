@@ -205,7 +205,7 @@ class Mavic (Robot):
 
 
             # Consume pending_command from FLASK
-            if self.pending_command is not None:
+            if self.pending_command != None:
                 command_type = self.pending_command["type"]
                 params = self.pending_command["params"]
                 print("got command:", command_type, params)
