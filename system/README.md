@@ -6,7 +6,7 @@ The walking skeleton for PA3 Lives in this folder.
 
 Download and install webots
 
-```pip install flask numpy```
+```pip install flask numpy flask-cors```
 
 ## Demo
 

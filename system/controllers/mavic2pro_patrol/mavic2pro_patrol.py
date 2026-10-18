@@ -21,6 +21,7 @@
 from drone_state import DroneState # Drone state PR4 
 import threading
 from flask import Flask, jsonify, request
+from flask_cors import CORS
 
 
 from controller import Robot
@@ -259,6 +260,7 @@ robot = Mavic()
 
 # Flask
 app = Flask(__name__)
+CORS(app) 
 
 @app.route("/state", methods=["GET"])
 def get_state():
