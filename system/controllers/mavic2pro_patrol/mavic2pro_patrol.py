@@ -164,6 +164,20 @@ class Mavic (Robot):
                 angle_left, distance_left))
         return yaw_disturbance, pitch_disturbance
 
+    def steer_toward(self, target_xy):
+        dx = target_xy[0] - self.current_pose[0]
+        dy = target_xy[1] - self.current_pose[1]
+        arrived = abs(dx) < self.target_precision and abs(dy) < self.target_precision
+
+        angle_left = np.arctan2(dy, dx) - self.current_pose[5]
+        angle_left = (angle_left + 2 * np.pi) % (2 * np.pi)
+        if angle_left > np.pi:
+            angle_left -= 2 * np.pi
+
+        yaw = self.MAX_YAW_DISTURBANCE * angle_left / (2 * np.pi)
+        pitch = clamp(np.log10(max(abs(angle_left), 1e-6)), self.MAX_PITCH_DISTURBANCE, 0.1)
+        return yaw, pitch, arrived
+
     def run(self):
         t1 = self.getTime()
 
@@ -175,9 +189,10 @@ class Mavic (Robot):
         waypoints = [[-30, 20], [-60, 20], [-60, 10], [-30, 5]]
         # target altitude of the robot in meters
         self.target_altitude = 2
+        self.state.current_task = "patrol"
+        self.transit_target = None
 
         while self.step(self.time_step) != -1:
-
             # Read sensors
             roll, pitch, yaw = self.imu.getRollPitchYaw()
             x_pos, y_pos, altitude = self.gps.getValues()
@@ -206,19 +221,26 @@ class Mavic (Robot):
 
 
             # Consume pending_command from FLASK
-            if self.pending_command != None:
-                command_type = self.pending_command["type"]
-                params = self.pending_command["params"]
-                print("got command:", command_type, params)
-
+            if self.pending_command is not None:
+                cmd = self.pending_command
                 self.pending_command = None
+                if cmd["type"] == "transit":
+                    self.state.task_stack.append(self.state.current_task)   # save what we were doing
+                    self.state.current_task = "transit"
+                    self.transit_target = cmd["params"]["coords"]
+                    print("interrupt: transit to", self.transit_target)
             
             # Move to target 
+                        # Move to target
             if altitude > self.target_altitude - 1:
-                # as soon as it reach the target altitude, compute the disturbances to go to the given waypoints.
                 if self.getTime() - t1 > 0.1:
-                    yaw_disturbance, pitch_disturbance = self.move_to_target(
-                        waypoints)
+                    if self.state.current_task == "transit":
+                        yaw_disturbance, pitch_disturbance, arrived = self.steer_toward(self.transit_target)
+                        if arrived:
+                            self.state.current_task = self.state.task_stack.pop()   # resume
+                            print("transit done, resuming", self.state.current_task)
+                    else:
+                        yaw_disturbance, pitch_disturbance = self.move_to_target(waypoints)
                     t1 = self.getTime()
                 
             if obstacle_detected:
