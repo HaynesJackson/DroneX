@@ -22,3 +22,11 @@ Drawing of :
 - This should remain lightweight. The purpose is to help explain the integration, not to produce a detailed formal architecture document.
 
 
+
+# Dependencies
+ - Requires Python version 3.11
+ - rfdetr
+ - torch
+ - opencv-python
+ - numpy
+ - flask
