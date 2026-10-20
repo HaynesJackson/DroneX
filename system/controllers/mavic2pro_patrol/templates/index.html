@@ -7,18 +7,198 @@
 
 <body>
     <div style="width: 100vw; height: 100vh; display: flex; flex-direction: row;">
-        <div x-data="droneURL: 'http://127.0.0.1:5000">
+
+        <!-- Existing Drone Controls -->
+        <div x-data="{ droneURL: 'http://127.0.0.1:5000' }">
             <h1>DroneX Control Interface</h1>
-            <button x-on:click="fetch(droneURL+ '/command')">Take off</button> <!-- TODO: Implement with whatever jackson came up with for commands. -->
+
+            <button x-on:click="fetch(droneURL + '/command')">
+                Take off
+            </button>
+
             <br>
+
             <label for="x">X Coord:</label>
             <input type="number" id="x" />
+
             <label for="y">Y Coord:</label>
-            <input type="number" id="z" />
+            <input type="number" id="y" />
+
             <button>Search Area</button>
         </div>
 
 
+        <!-- Conrad: Operator Mission Initialization -->
+        <div
+            x-data="{
+                missionId: '',
+                lastKnownX: '',
+                lastKnownY: '',
+                searchRadius: '',
+                message: '',
+                error: false,
+
+                async initializeMission() {
+                    this.message = '';
+                    this.error = false;
+
+                    const missionId = this.missionId.trim();
+
+                    if (!missionId) {
+                        this.error = true;
+                        this.message = 'Mission ID is required.';
+                        return;
+                    }
+
+                    if (this.lastKnownX === '' || this.lastKnownY === '') {
+                        this.error = true;
+                        this.message = 'Last known X and Y coordinates are required.';
+                        return;
+                    }
+
+                    const x = Number(this.lastKnownX);
+                    const y = Number(this.lastKnownY);
+
+                    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+                        this.error = true;
+                        this.message = 'Last known X and Y coordinates must be valid numbers.';
+                        return;
+                    }
+
+                    if (this.searchRadius === '') {
+                        this.error = true;
+                        this.message = 'Search radius is required.';
+                        return;
+                    }
+
+                    const radius = Number(this.searchRadius);
+
+                    if (!Number.isFinite(radius) || radius <= 0) {
+                        this.error = true;
+                        this.message = 'Search radius must be greater than zero.';
+                        return;
+                    }
+
+                    const command = {
+                        type: 'mission_config',
+                        params: {
+                            mission_id: missionId,
+                            last_known_location: {
+                                x: x,
+                                y: y
+                            },
+                            search_radius: radius
+                        }
+                    };
+
+                    try {
+                        const response = await fetch('/command', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify(command)
+                        });
+
+                        if (!response.ok) {
+                            throw new Error(`HTTP ${response.status}`);
+                        }
+
+                        const result = await response.json();
+
+                        this.error = false;
+                        this.message =
+                            `Mission ${missionId} configuration accepted. ` +
+                            `Last known location: (${x}, ${y}). ` +
+                            `Search radius: ${radius} m. ` +
+                            `Command ID: ${result.command_id}.`;
+
+                    } catch (error) {
+                        console.error(error);
+                        this.error = true;
+                        this.message =
+                            'Mission initialization failed. Could not contact drone controller.';
+                    }
+                },
+
+                clearMission() {
+                    this.missionId = '';
+                    this.lastKnownX = '';
+                    this.lastKnownY = '';
+                    this.searchRadius = '';
+                    this.message = '';
+                    this.error = false;
+                }
+            }"
+            style="padding: 20px;"
+        >
+            <h2>Mission Initialization</h2>
+
+            <label for="mission-id">Mission ID:</label>
+            <input
+                type="text"
+                id="mission-id"
+                x-model="missionId"
+                placeholder="search-001"
+            />
+
+            <br><br>
+
+            <label for="last-known-x">Last Known X:</label>
+            <input
+                type="number"
+                id="last-known-x"
+                step="any"
+                x-model="lastKnownX"
+            />
+
+            <br><br>
+
+            <label for="last-known-y">Last Known Y:</label>
+            <input
+                type="number"
+                id="last-known-y"
+                step="any"
+                x-model="lastKnownY"
+            />
+
+            <br><br>
+
+            <label for="search-radius">Search Radius:</label>
+            <input
+                type="number"
+                id="search-radius"
+                min="0"
+                step="any"
+                x-model="searchRadius"
+            />
+            meters
+
+            <br><br>
+
+            <button
+                type="button"
+                x-on:click="initializeMission()"
+            >
+                Initialize Mission
+            </button>
+
+            <button
+                type="button"
+                x-on:click="clearMission()"
+            >
+                Clear
+            </button>
+
+            <p
+                x-show="message"
+                x-text="message"
+                x-bind:style="error ? 'color: red;' : 'color: green;'"
+            ></p>
+        </div>
+
+
+        <!-- Existing Drone Telemetry -->
         <div x-data="{
             data: null,
             droneURL: 'http://127.0.0.1:5000',
@@ -28,7 +208,7 @@
                     const resp = await fetch(this.droneURL + '/state')
                     this.data = await resp.json()
                 } catch (error) {
-                    console.error('Fetch error:' + error+ '. Is the droneURL pointing at the right location?');
+                    console.error('Fetch error:' + error + '. Is the droneURL pointing at the right location?');
                 }
             },
             init() {
@@ -45,25 +225,30 @@
             }
         }">
             <ul>
-                <li>Altitude: <span x-text="data.altitude"></span></li>
-                <li>Heading: <span x-text="data.heading"></span></li>
-                <li>Current Task: <span x-text="data.current_task"></span></li>
-                <li>Destination: <span x-text="data.destination"></span></li>
-                <li>Mission State: <span x-text="data.mission_state"></span></li>
-                <li>Is Moving: <span x-text="data.is_moving"></span></li>
-                <li>Obstacle Ahead: <span x-text="data.obstacle_ahead"></span></li>
-                <li>Person Detected: <span x-text="data.person_detected"></span></li>
-                <li>Position: <span x-text="data.position"></span></li>
-                <li>Reached Location: <span x-text="data.reached_location"></span></li>
-                <li>Last Command ID: <span x-text="data.last_command_id"></span></li>
-                <li>Task Stack: <span x-text="JSON.stringify(data.task_stack)"></span></li>
+                <li>Altitude: <span x-text="data && data.altitude"></span></li>
+                <li>Heading: <span x-text="data && data.heading"></span></li>
+                <li>Current Task: <span x-text="data && data.current_task"></span></li>
+                <li>Destination: <span x-text="data && data.destination"></span></li>
+                <li>Mission State: <span x-text="data && data.mission_state"></span></li>
+                <li>Is Moving: <span x-text="data && data.is_moving"></span></li>
+                <li>Obstacle Ahead: <span x-text="data && data.obstacle_ahead"></span></li>
+                <li>Person Detected: <span x-text="data && data.person_detected"></span></li>
+                <li>Position: <span x-text="data && data.position"></span></li>
+                <li>Reached Location: <span x-text="data && data.reached_location"></span></li>
+                <li>Last Command ID: <span x-text="data && data.last_command_id"></span></li>
+                <li>Task Stack: <span x-text="data ? JSON.stringify(data.task_stack) : ''"></span></li>
             </ul>
 
-            <h1 x-show="data.person_detected == true" style="font-size: 8em; color: red; background-color: aqua;">FOUND PERSON!!!</h1>
+            <h1
+                x-show="data && data.person_detected == true"
+                style="font-size: 8em; color: red; background-color: aqua;"
+            >
+                FOUND PERSON!!!
+            </h1>
 
-
-            <pre x-text="JSON.stringify(data)"></pre>
+            <pre x-text="data ? JSON.stringify(data) : ''"></pre>
         </div>
+
     </div>
 </body>
 
