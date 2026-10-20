@@ -20,7 +20,7 @@
 
 from drone_state import DroneState # Drone state PR4 
 import threading
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, render_template
 from flask_cors import CORS
 
 
@@ -261,6 +261,13 @@ robot = Mavic()
 # Flask
 app = Flask(__name__)
 CORS(app) 
+
+
+# serving webUI control plane handler
+@app.route("/", methods=["GET"])
+def handle_ui():
+    """Returns the web UI in ~/system/index.html"""
+    return render_template('index.html')
 
 @app.route("/state", methods=["GET"])
 def get_state():
