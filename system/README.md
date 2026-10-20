@@ -6,7 +6,21 @@ The walking skeleton for PA3 Lives in this folder.
 
 Download and install webots
 
-```pip install flask numpy flask-cors```
+
+```sh
+# create a virtual envrionment (or don't)
+python -m venv .venv
+
+# load virtual environment
+source ./.venv/bin/activate
+
+# install requirements
+pip install flask numpy flask-cors rfdetr
+```
+
+Webots needs to be pointed at the ABSOLUTE path of the python virtual environment. 
+In Preferences > General > Python command Set it to the absolute path (eg: `/Users/dakot/projects/.venv/bin/python`)
+
 
 ## Demo
 
@@ -14,7 +28,23 @@ Download and install webots
 
 ### Simple Architecture Overview
 
-Drawing of :
+![img](PA3Thing.png)
+[Interactive Version](https://excalidraw.com/#json=nksDULbbIi9ZlC_PK8J0g,pmIZY9t2io-UkU-TQL3qJg)
+
+Webots robot controllers are just python scripts that interact with the webots API. 
+Because of this, we brought in other python packages and directly interface with them within the controller.
+
+Everything is in python, except for the UI. Flask functions as the REST API as the gateway for controlling the robot
+ and the webserver for serving the UI.
+
+The webUI calls 2 endpoints on the flask server. One is for sending operator inputs to the drone, such as `go here` or `fly in this pattern`. 
+The second endpoint is polled every 100ms to get current flight information such as altitude and heading.
+
+Object Detection is directly embedded in the python script 
+and calls the webots robot API to get an image from the camera, 
+then feeding it into the Object detection model.
+
+
 
 - the major components used;
 - how they are connected;
