@@ -104,6 +104,7 @@ class Mavic (Robot):
         self.target_position = [0, 0, 0]
         self.target_index = 0
         self.target_altitude = 0
+        self.transit_target = None
 
     def set_position(self, pos):
         """
@@ -189,8 +190,6 @@ class Mavic (Robot):
         waypoints = [[-30, 20], [-60, 20], [-60, 10], [-30, 5]]
         # target altitude of the robot in meters
         self.target_altitude = 2
-        self.state.current_task = "patrol"
-        self.transit_target = None
 
         while self.step(self.time_step) != -1:
             # Read sensors
@@ -234,13 +233,20 @@ class Mavic (Robot):
                         # Move to target
             if altitude > self.target_altitude - 1:
                 if self.getTime() - t1 > 0.1:
-                    if self.state.current_task == "transit":
-                        yaw_disturbance, pitch_disturbance, arrived = self.steer_toward(self.transit_target)
-                        if arrived:
-                            self.state.current_task = self.state.task_stack.pop()   # resume
-                            print("transit done, resuming", self.state.current_task)
-                    else:
-                        yaw_disturbance, pitch_disturbance = self.move_to_target(waypoints)
+                    match self.state.current_task:
+                        case None:
+                            yaw_disturbance, pitch_disturbance = self.move_to_target(waypoints)
+
+                        case "transit":
+                            yaw_disturbance, pitch_disturbance, arrived = self.steer_toward(self.transit_target)
+                            if arrived:
+                                self.state.current_task = self.state.task_stack.pop()   # resume
+                                print("transit done, resuming", self.state.current_task)
+
+                        case _:
+                            print("unknown task type:", self.state.current_task)
+                            yaw_disturbance = 0.0
+                            pitch_disturbance = 0.0
                     t1 = self.getTime()
                 
             if obstacle_detected:
