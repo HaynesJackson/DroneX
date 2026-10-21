@@ -1,9 +1,9 @@
 ---
 name: Guided Product Backlog Item (GUIDED)
-about: USE THIS IF THE PBI DOESN'T MAKE SENSE/YOU ARE CONFUSED
-title: PBI: [TITLE HERE]
+about: USE THIS IF THE PBI DOESNT MAKE SENSE/YOU ARE CONFUSED
+title: 'PBI: [TITLE HERE]'
 labels: 'feature'
-
+assignees: ''
 ---
 
 ### Overview
