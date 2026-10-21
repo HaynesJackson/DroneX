@@ -1,5 +1,5 @@
 ---
-name: Guided Product Backlog Item 
+name: Product Backlog Item 
 about: PA4 Backlog item without a guide
 title: 'PBI: [TITLE HERE]'
 labels: 'feature'
