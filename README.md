@@ -18,7 +18,7 @@ Member List:
 ### Product Goal
 
 
-Our product is a simulated drone system for backcountry environments. An operator can assign tasks to a drone watch it can assign tasks to a drone flying through realistic terrain, watch it carry them out, and issue new commands while it flies. The simulation models flight physics and renders the environment visually, so the operator sees the drone's behavior as it would play out in the field, without physical hardware. 
+Our product is a simulated search-and-rescue drone system for backcountry environments. An operator can assign tasks to a drone flying through realistic terrain, watch it carry them out, and issue new commands while it flies. The simulation models flight physics and renders the environment visually, so the operator sees the drone's behavior as it would play out in the field, without physical hardware. 
 
 The operator interacts through a control interface that shows the drone's current tasks and allows sending the drone commands during the mission. The drone is autonomous, meaning that the operators attention isn't required in scenarios of physical obstacles such as trees or other mission barriers. The drone will notify the operator upon discovering the missing person. 
 
