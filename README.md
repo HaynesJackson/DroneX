@@ -155,3 +155,16 @@ The operator needs to be able to:
 | NFR11 | Traceability | Mission logs shall contain enough detail to replay what the drone did and why. |
 | NFR12 | Endurance | The system shall support missions lasting several hours of simulated time (TBD). |
 | NFR13 | Human control | A person shall make the final decision to confirm a detection. The system shall never declare a find on its own. |
+
+## Definition of Done
+
+A PBI is only done and part of the Increment when **all** of these are true:
+
+1. **Acceptance criteria met:** every acceptance criterion in the GitHub issue is checked off.
+2. **Code reviewed and merged:** the work is merged into `main` through a pull request reviewed by at least one other team member.
+3. **Tested in Webots:** someone other than the author ran the feature in the Webots world, and it works without errors.
+4. **Evidence attached:** a screenshot or short clip of the feature working is posted in the PR comments.
+5. **Docs updated:** any setup steps, endpoints, or behavior changes are updated in the README or docs.
+6. **Tracked:** the issue is closed and moved to **Done** on the GitHub Project board.
+
+If any item is missing, the PBI stays **In Progress**.
