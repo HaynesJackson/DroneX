@@ -8,18 +8,20 @@ Download and install webots
 
 
 ```sh
-# create a virtual envrionment (or don't)
+# create a virtual envrionment (or don't) use python version 3.11
 python -m venv .venv
 
 # load virtual environment
 source ./.venv/bin/activate
 
 # install requirements
-pip install flask numpy flask-cors rfdetr
+pip install flask numpy flask-cors rfdetr opencv-python
 ```
 
 Webots needs to be pointed at the ABSOLUTE path of the python virtual environment. 
 In Preferences > General > Python command Set it to the absolute path (eg: `/Users/dakot/projects/.venv/bin/python`)
+
+In windows, this will look more like `C:\Users\dakot\projects\DroneX\venv\Scripts\python.exe`
 
 
 ## Demo

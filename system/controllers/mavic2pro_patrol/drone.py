@@ -1,0 +1,189 @@
+from controller import Robot
+
+from drone_state import DroneState # Drone state PR4
+from obstacle_avoidance import ObstacleAvoider
+from person_detection import PersonDetector
+from tasks import PatrolTask
+import commands
+
+import numpy as np
+
+from util import clamp
+
+
+class Mavic(Robot):
+    # Constants, empirically found.
+    K_VERTICAL_THRUST = 68.5  # with this thrust, the drone lifts.
+    # Vertical offset where the robot actually targets to stabilize itself.
+    K_VERTICAL_OFFSET = 0.6
+    K_VERTICAL_P = 3.0        # P constant of the vertical PID.
+    K_ROLL_P = 50.0           # P constant of the roll PID.
+    K_PITCH_P = 30.0          # P constant of the pitch PID.
+
+    MAX_YAW_DISTURBANCE = 0.4
+    MAX_PITCH_DISTURBANCE = -1
+    # Precision between the target position and the robot position in meters
+    target_precision = 0.5
+
+    def __init__(self):
+        Robot.__init__(self)
+
+        self.time_step = int(self.getBasicTimeStep())
+
+        # Drone state
+        self.state = DroneState()
+
+        # Get and enable devices.
+        self.camera = self.getDevice("camera")
+        self.camera.enable(self.time_step)
+        self.imu = self.getDevice("inertial unit")
+        self.imu.enable(self.time_step)
+        self.gps = self.getDevice("gps")
+        self.gps.enable(self.time_step)
+        self.gyro = self.getDevice("gyro")
+        self.gyro.enable(self.time_step)
+        # Lidar support
+        self.lidar = self.getDevice("lidar")
+        self.lidar.enable(self.time_step)
+        self.lidar.enablePointCloud()
+
+        self.obstacle_avoider = ObstacleAvoider()
+
+        # Commands from the Flask thread land here; the main loop picks
+        # them up and clears it. 
+        # It holds one dict shaped like:
+        #   {"type": "transit", "params": {"coords": [x, y]}}
+        # "type" says which operation to run, "params" carries whatever
+        # that operation needs. The main loop passes it to
+        # commands.dispatch() and clears the slot back to None.
+        self.pending_command = None
+        
+        
+        self.front_left_motor = self.getDevice("front left propeller")
+        self.front_right_motor = self.getDevice("front right propeller")
+        self.rear_left_motor = self.getDevice("rear left propeller")
+        self.rear_right_motor = self.getDevice("rear right propeller")
+        self.camera_pitch_motor = self.getDevice("camera pitch")
+        self.camera_pitch_motor.setPosition(0.7)
+        motors = [self.front_left_motor, self.front_right_motor,
+                  self.rear_left_motor, self.rear_right_motor]
+        for motor in motors:
+            motor.setPosition(float('inf'))
+            motor.setVelocity(1)
+
+        self.current_pose = 6 * [0]  # X, Y, Z, yaw, pitch, roll
+        self.target_altitude = 0
+
+        # Task stack: current_task runs every tick; push_task() pauses it
+        # onto task_stack, finish_current_task() resumes the last one.
+        # Specify the patrol coordinates
+        waypoints = [[-30, 20], [-60, 20], [-60, 10], [-30, 5]]
+        self.current_task = PatrolTask(waypoints)
+        self.task_stack = []
+
+        # Haiden addition: RF-DETR person detection
+        self.person_detector = PersonDetector(self.camera, self.state)
+
+    def set_position(self, pos):
+        """
+        Set the new absolute position of the robot
+        Parameters:
+            pos (list): [X,Y,Z,yaw,pitch,roll] current absolute position and angles
+        """
+        self.current_pose = pos
+
+    def push_task(self, task):
+        """Pause the current task and start a new one."""
+        self.task_stack.append(self.current_task)   # save what we were doing
+        self.current_task = task
+
+    def finish_current_task(self):
+        """Resume the most recently paused task, if there is one."""
+        if self.task_stack:
+            finished = self.current_task
+            self.current_task = self.task_stack.pop()   # resume
+            print(f"{finished.name} done, resuming", self.current_task.name)
+
+    def steer_toward(self, target_xy):
+        dx = target_xy[0] - self.current_pose[0]
+        dy = target_xy[1] - self.current_pose[1]
+        arrived = abs(dx) < self.target_precision and abs(dy) < self.target_precision
+
+        angle_left = np.arctan2(dy, dx) - self.current_pose[5]
+        angle_left = (angle_left + 2 * np.pi) % (2 * np.pi)
+        if angle_left > np.pi:
+            angle_left -= 2 * np.pi
+
+        yaw = self.MAX_YAW_DISTURBANCE * angle_left / (2 * np.pi)
+        pitch = clamp(np.log10(max(abs(angle_left), 1e-6)), self.MAX_PITCH_DISTURBANCE, 0.1)
+        return yaw, pitch, arrived
+
+    def run(self):
+        t1 = self.getTime()
+
+        roll_disturbance = 0
+        pitch_disturbance = 0
+        yaw_disturbance = 0
+
+        # target altitude of the robot in meters
+        self.target_altitude = 2
+
+        while self.step(self.time_step) != -1:
+            # Read sensors
+            roll, pitch, yaw = self.imu.getRollPitchYaw()
+            x_pos, y_pos, altitude = self.gps.getValues()
+            roll_acceleration, pitch_acceleration, _ = self.gyro.getValues()
+            self.set_position([x_pos, y_pos, altitude, roll, pitch, yaw])
+
+            # Publish sensor readings into the shared state.
+            self.state.position = [x_pos, y_pos, altitude]
+            self.state.heading = yaw
+            self.state.altitude = altitude
+
+            # Read Lidar
+            obstacle_detected = self.obstacle_avoider.update(self.lidar.getRangeImage())
+
+            # Publish Lidar readings into the shared state.
+            self.state.obstacle_ahead = obstacle_detected
+
+
+            # Consume pending_command from FLASK
+            if self.pending_command is not None:
+                cmd = self.pending_command
+                self.pending_command = None
+                commands.dispatch(self, cmd)
+
+            # Move to target
+            if altitude > self.target_altitude - 1:
+                if self.getTime() - t1 > 0.1:
+                    yaw_disturbance, pitch_disturbance, done = self.current_task.step(self)
+                    if done:
+                        self.finish_current_task()
+                    t1 = self.getTime()
+
+            # Publish task names (task objects aren't JSON-serializable)
+            self.state.current_task = self.current_task.name
+            self.state.task_stack = [task.name for task in self.task_stack]
+
+            # Obstacle avoidance overrides the task's steering while blocked
+            yaw_disturbance, pitch_disturbance = self.obstacle_avoider.override(yaw_disturbance, pitch_disturbance)
+
+    
+            roll_input = self.K_ROLL_P * clamp(roll, -1, 1) + roll_acceleration + roll_disturbance
+            pitch_input = self.K_PITCH_P * clamp(pitch, -1, 1) + pitch_acceleration + pitch_disturbance
+            yaw_input = yaw_disturbance
+            clamped_difference_altitude = clamp(self.target_altitude - altitude + self.K_VERTICAL_OFFSET, -1, 1)
+            vertical_input = self.K_VERTICAL_P * pow(clamped_difference_altitude, 3.0)
+
+            front_left_motor_input = self.K_VERTICAL_THRUST + vertical_input - yaw_input + pitch_input - roll_input
+            front_right_motor_input = self.K_VERTICAL_THRUST + vertical_input + yaw_input + pitch_input + roll_input
+            rear_left_motor_input = self.K_VERTICAL_THRUST + vertical_input + yaw_input - pitch_input - roll_input
+            rear_right_motor_input = self.K_VERTICAL_THRUST + vertical_input - yaw_input - pitch_input + roll_input
+
+            self.front_left_motor.setVelocity(front_left_motor_input)
+            self.front_right_motor.setVelocity(-front_right_motor_input)
+            self.rear_left_motor.setVelocity(-rear_left_motor_input)
+            self.rear_right_motor.setVelocity(rear_right_motor_input)
+
+            # Haiden addition: RF-DETR process camera without waiting for inference
+            self.person_detector.update(self.getTime())
