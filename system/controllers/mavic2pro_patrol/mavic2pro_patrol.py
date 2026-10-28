@@ -2,7 +2,7 @@
 It initalizes and starts the mavic class and the webserver for operator dashboard"""
 
 from drone import Mavic
-import system.controllers.mavic2pro_patrol.web_api as web_api
+import web_api
 
 import threading
 
