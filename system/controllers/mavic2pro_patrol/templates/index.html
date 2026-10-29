@@ -1,253 +1,126 @@
-<html lang="en">
+<html>
+
 <head>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <title>DroneX Control Interface</title>
 </head>
 
-<body>
-    <div style="width: 100vw; height: 100vh; display: flex; flex-direction: row;">
+<body class="h-screen flex flex-col">
+    <!-- Top nav bar -->
+    <div class="flex-1 flex flex-col min-h-0" x-data="{
+        time: '',
+        init() {
+            this.updateTime();
+            setInterval(() => this.updateTime(), 1000);
+        },
+        updateTime() {
+            this.time = new Date().toLocaleTimeString();
+        }
+    }">
+        <div class="h-16 shrink-0 bg-red-500 p-0 m-0 flex gap-16">
+            <div class="p-4">
+                <label for="missionId">Mission ID</label>
+                <input type="text" id="missionId" placeholder="43-YOSEMITIE">
+            </div>
+            <!-- State of the drone, fetch this from frontend #TODO -->
+            <div class="flex gap-6">
+                <p class="border-solid border-2 p-1">Idle</p>
+                <p class="border-solid border-2 p-1">Ready</p>
+                <p class="border-solid border-2 p-1">Searching</p>
+                <p class="border-solid border-2 p-1">Investigating</p>
+                <p class="border-solid border-2 p-1">Found</p>
+            </div>
 
-        <!-- Existing Drone Controls -->
-        <div x-data="{ droneURL: 'http://127.0.0.1:5000' }">
-            <h1>DroneX Control Interface</h1>
+            <div class="ml-auto p-4 mr-16" x-text="time"></div>
 
-            <button x-on:click="fetch(droneURL + '/command')">
-                Take off
-            </button>
 
-            <br>
-
-            <label for="x">X Coord:</label>
-            <input type="number" id="x" />
-
-            <label for="y">Y Coord:</label>
-            <input type="number" id="y" />
-
-            <button>Search Area</button>
         </div>
+        <div class="w-screen flex-1 min-h-0 flex flex-row">
+            <!-- Left panel -->
+            <div class="h-full w-1/5 bg-green-500">
+                <label for="targetDescription">Target Description</label>
+                <br>
+                <textarea id="targetDescription" type="text" placeholder="6'5 man with red puffer jacket"></textarea>
+                <br>
+                <br>
+                <label for="lastKnownLocation">Last Known Location (LKP)</label>
+                <br>
+                <textarea id="lastKnownLocation" placeholder="37.83296235359295, -119.49099766513568">37.83296235359295, -119.49099766513568</textarea>
+                <br><br>
 
+                <h3>Search Zones</h3>
+                <div>
+                    <div class="h-20 w-auto bg-gray-500 m-1 border-solid border-2">
+                        <p class="font-bold">Zone 1</p>
+                        <p>STATUS Queued/Planned/Paused 43%</p>
+                    </div>
+                </div>
 
-        <!-- Conrad: Operator Mission Initialization -->
-        <div
-            x-data="{
-                missionId: '',
-                lastKnownX: '',
-                lastKnownY: '',
-                searchRadius: '',
-                message: '',
-                error: false,
+            </div>
+            <!-- Center panel -->
+            <div class="h-full w-3/5 bg-orange-500">
+                <div x-data="mapComponent" x-init="initMap()" class="w-full h-full flex flex-col">
+                    <!-- Map Container -->
+                    <div x-ref="mapContainer" class="w-full flex-1 min-h-0"></div>
 
-                async initializeMission() {
-                    this.message = '';
-                    this.error = false;
+                    <!-- UI Controls using Alpine -->
+                    <div class="py-2">
+                        <button @click="resetView()" class="px-3 py-1 bg-blue-500 text-white rounded">
+                            Reset View
+                        </button>
+                        <button>Add Area</button>
+                        <input type="file">
+                        <button>Load Zones</button>
+                    </div>
+                </div>
+                <script>
+                    document.addEventListener('alpine:init', () => {
+                        Alpine.data('mapComponent', () => {
+                            // Leaflet objects must stay out of Alpine's reactive proxy
+                            let map = null;
+                            let markerLayer = null;
+                            return {
 
-                    const missionId = this.missionId.trim();
+                            initMap() {
+                                // Initialize Leaflet map targeting the x-ref element
+                                map = L.map(this.$refs.mapContainer).setView([37.83296235359295, -119.49099766513568], 15);
 
-                    if (!missionId) {
-                        this.error = true;
-                        this.message = 'Mission ID is required.';
-                        return;
-                    }
+                                // Add Jawg tile layer
 
-                    if (this.lastKnownX === '' || this.lastKnownY === '') {
-                        this.error = true;
-                        this.message = 'Last known X and Y coordinates are required.';
-                        return;
-                    }
+                                L.tileLayer('https://tile.jawg.io/jawg-terrain/{z}/{x}/{y}{r}.png?access-token={accessToken}', {
+                                    attribution: '<a href="https://jawg.io" title="Tiles Courtesy of Jawg Maps" target="_blank">&copy; <b>Jawg</b>Maps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                                    minZoom: 0,
+                                    maxZoom: 22,
+                                    accessToken: 'YOUR_JAWG_ACCESS_TOKEN__________________________________________'
+                                }).addTo(map)
 
-                    const x = Number(this.lastKnownX);
-                    const y = Number(this.lastKnownY);
-
-                    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-                        this.error = true;
-                        this.message = 'Last known X and Y coordinates must be valid numbers.';
-                        return;
-                    }
-
-                    if (this.searchRadius === '') {
-                        this.error = true;
-                        this.message = 'Search radius is required.';
-                        return;
-                    }
-
-                    const radius = Number(this.searchRadius);
-
-                    if (!Number.isFinite(radius) || radius <= 0) {
-                        this.error = true;
-                        this.message = 'Search radius must be greater than zero.';
-                        return;
-                    }
-
-                    const command = {
-                        type: 'mission_config',
-                        params: {
-                            mission_id: missionId,
-                            last_known_location: {
-                                x: x,
-                                y: y
+                                // Create a layer group for dynamic markers
+                                markerLayer = L.layerGroup().addTo(map);
+                                L.marker([37.83296235359295, -119.49099766513568]).addTo(markerLayer);
                             },
-                            search_radius: radius
-                        }
-                    };
 
-                    try {
-                        const response = await fetch('/command', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json'
-                            },
-                            body: JSON.stringify(command)
+                            resetView() {
+                                map.setView([37.83296235359295, -119.49099766513568], 18);
+                            }
+                            };
                         });
+                    });
+                </script>
+            </div>
+            <!-- Right panel -->
+            <div class="h-full w-1/5 bg-green-500">
+                <div class="aspect-video w-full bg-blue-500">Live Video feed</div>
 
-                        if (!response.ok) {
-                            throw new Error(`HTTP ${response.status}`);
-                        }
 
-                        const result = await response.json();
 
-                        this.error = false;
-                        this.message =
-                            `Mission ${missionId} configuration accepted. ` +
-                            `Last known location: (${x}, ${y}). ` +
-                            `Search radius: ${radius} m. ` +
-                            `Command ID: ${result.command_id}.`;
-
-                    } catch (error) {
-                        console.error(error);
-                        this.error = true;
-                        this.message =
-                            'Mission initialization failed. Could not contact drone controller.';
-                    }
-                },
-
-                clearMission() {
-                    this.missionId = '';
-                    this.lastKnownX = '';
-                    this.lastKnownY = '';
-                    this.searchRadius = '';
-                    this.message = '';
-                    this.error = false;
-                }
-            }"
-            style="padding: 20px;"
-        >
-            <h2>Mission Initialization</h2>
-
-            <label for="mission-id">Mission ID:</label>
-            <input
-                type="text"
-                id="mission-id"
-                x-model="missionId"
-                placeholder="search-001"
-            />
-
-            <br><br>
-
-            <label for="last-known-x">Last Known X:</label>
-            <input
-                type="number"
-                id="last-known-x"
-                step="any"
-                x-model="lastKnownX"
-            />
-
-            <br><br>
-
-            <label for="last-known-y">Last Known Y:</label>
-            <input
-                type="number"
-                id="last-known-y"
-                step="any"
-                x-model="lastKnownY"
-            />
-
-            <br><br>
-
-            <label for="search-radius">Search Radius:</label>
-            <input
-                type="number"
-                id="search-radius"
-                min="0"
-                step="any"
-                x-model="searchRadius"
-            />
-            meters
-
-            <br><br>
-
-            <button
-                type="button"
-                x-on:click="initializeMission()"
-            >
-                Initialize Mission
-            </button>
-
-            <button
-                type="button"
-                x-on:click="clearMission()"
-            >
-                Clear
-            </button>
-
-            <p
-                x-show="message"
-                x-text="message"
-                x-bind:style="error ? 'color: red;' : 'color: green;'"
-            ></p>
+            </div>
         </div>
-
-
-        <!-- Existing Drone Telemetry -->
-        <div x-data="{
-            data: null,
-            droneURL: 'http://127.0.0.1:5000',
-            timer: null,
-            async fetchData() {
-                try {
-                    const resp = await fetch(this.droneURL + '/state')
-                    this.data = await resp.json()
-                } catch (error) {
-                    console.error('Fetch error:' + error + '. Is the droneURL pointing at the right location?');
-                }
-            },
-            init() {
-                // fetch on load
-                this.fetchData();
-
-                // poll every 100ms
-                this.timer = setInterval(() => {
-                    this.fetchData()
-                }, 100);
-            },
-            destroy() {
-                clearInterval(this.timer)
-            }
-        }">
-            <ul>
-                <li>Altitude: <span x-text="data && data.altitude"></span></li>
-                <li>Heading: <span x-text="data && data.heading"></span></li>
-                <li>Current Task: <span x-text="data && data.current_task"></span></li>
-                <li>Destination: <span x-text="data && data.destination"></span></li>
-                <li>Mission State: <span x-text="data && data.mission_state"></span></li>
-                <li>Is Moving: <span x-text="data && data.is_moving"></span></li>
-                <li>Obstacle Ahead: <span x-text="data && data.obstacle_ahead"></span></li>
-                <li>Person Detected: <span x-text="data && data.person_detected"></span></li>
-                <li>Position: <span x-text="data && data.position"></span></li>
-                <li>Reached Location: <span x-text="data && data.reached_location"></span></li>
-                <li>Last Command ID: <span x-text="data && data.last_command_id"></span></li>
-                <li>Task Stack: <span x-text="data ? JSON.stringify(data.task_stack) : ''"></span></li>
-            </ul>
-
-            <h1
-                x-show="data && data.person_detected == true"
-                style="font-size: 8em; color: red; background-color: aqua;"
-            >
-                FOUND PERSON!!!
-            </h1>
-
-            <pre x-text="data ? JSON.stringify(data) : ''"></pre>
-        </div>
-
     </div>
 </body>
 
