@@ -1,0 +1,159 @@
+"""Holds the mission the operator set up, and checks it before it is accepted."""
+
+import copy
+from typing import Any, TypedDict
+
+
+class ValidationError(TypedDict):
+    field: str
+    message: str
+
+
+# Nested JSON-like data, shape matches DEFAULTS below
+Mission = dict[str, Any]
+
+# TODO: replace with the real Webots world size and launch pad
+WORLD_MIN = -100.0
+WORLD_MAX = 100.0
+LAUNCH_PAD = [0.0, 0.0]
+
+# Every field and its default
+DEFAULTS = {
+    "last_known_position": [0.0, 0.0],
+    "minutes_since_seen": 0,
+    "person": {
+        "age_group": "unknown",
+        "mobility": "unknown",
+        "physical_condition": "unknown",
+        "mobility_limitations": "unknown",
+        "familiar_with_area": "unknown",
+        "possible_destinations": [],
+        "notes": "",
+    },
+    "weather": {
+        "since_disappearance": "clear",
+        "current": "clear",
+    },
+    "drone": {
+        "start_position": LAUNCH_PAD,
+        "max_flight_minutes": 30.0, # Operator configuration (Stakeholder doc)
+        "detection_range": 20.0,  # TODO: real default
+    },
+}
+
+# Fields that must be one of a fixed set of words
+CHOICES = {
+    ("person", "age_group"): ["child", "adult", "elderly", "unknown"],
+    ("person", "mobility"): ["low", "medium", "high", "unknown"],  # How well they can move right now
+    ("person", "physical_condition"): ["good", "fair", "poor", "unknown"], # overall health and stamina
+    ("person", "mobility_limitations"): ["none", "minor", "severe", "unknown"],
+    ("person", "familiar_with_area"): ["yes", "no", "unknown"],
+    ("weather", "since_disappearance"): ["clear", "rain", "snow"],
+    ("weather", "current"): ["clear", "rain", "fog", "wind"],
+}
+
+
+def is_number(value: object) -> bool:
+    # In Python, True/False count as ints, so rule them out explicitly
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def is_position(value: object) -> bool:
+    """True if value is [x, y] with both numbers inside the world."""
+    if not isinstance(value, list) or len(value) != 2:
+        return False
+    for coordinate in value:
+        if not is_number(coordinate):
+            return False
+        if coordinate < WORLD_MIN or coordinate > WORLD_MAX:
+            return False
+    return True
+
+
+def merge_with_defaults(incoming: dict[str, Any]) -> tuple[Mission, list[ValidationError]]:
+    """
+    Start from a fresh copy of DEFAULTS and lay the operator's fields on top.
+    Returns (mission, errors). Unknown field names count as errors.
+    """
+    mission = copy.deepcopy(DEFAULTS)
+    errors: list[ValidationError] = []
+
+    for key, value in incoming.items():
+        if key not in mission:
+            errors.append({"field": key, "message": "unknown field"})
+            continue
+
+        default_value = mission[key]
+
+        # Groups like "person" must be objects, and only known sub-fields are allowed
+        if isinstance(default_value, dict):
+            if not isinstance(value, dict):
+                errors.append({"field": key, "message": "must be an object"})
+                continue
+            for sub_key, sub_value in value.items():
+                if sub_key not in default_value:
+                    errors.append({"field": f"{key}.{sub_key}", "message": "unknown field"})
+                else:
+                    default_value[sub_key] = sub_value
+        else:
+            mission[key] = value
+
+    return mission, errors
+
+
+def validate(mission: Mission) -> list[ValidationError]:
+    """Check every field. Returns a list with one error per bad field."""
+    errors: list[ValidationError] = []
+
+    def add_error(field: str, message: str) -> None:
+        errors.append({"field": field, "message": message})
+
+    if not is_position(mission["last_known_position"]):
+        add_error("last_known_position", f"must be [x, y] within {WORLD_MIN} to {WORLD_MAX}")
+
+    minutes = mission["minutes_since_seen"]
+    if not is_number(minutes) or minutes < 0:
+        add_error("minutes_since_seen", "must be a number 0 or greater")
+
+    for (group, name), allowed in CHOICES.items():
+        if mission[group][name] not in allowed:
+            add_error(f"{group}.{name}", f"must be one of {allowed}")
+
+    destinations = mission["person"]["possible_destinations"]
+    if not isinstance(destinations, list) or not all(is_position(d) for d in destinations):
+        add_error("person.possible_destinations", "must be a list of [x, y] within the world")
+
+    if not isinstance(mission["person"]["notes"], str):
+        add_error("person.notes", "must be text")
+
+    drone = mission["drone"]
+    if not is_position(drone["start_position"]):
+        add_error("drone.start_position", f"must be [x, y] within {WORLD_MIN} to {WORLD_MAX}")
+
+    for name in ["max_flight_minutes", "detection_range"]:
+        value = drone[name]
+        if not is_number(value) or value <= 0:
+            add_error(f"drone.{name}", "must be a number greater than 0")
+
+    return errors
+
+
+class MissionConfig:
+    def __init__(self) -> None:
+        self.data: Mission = copy.deepcopy(DEFAULTS)
+
+    def submit(self, incoming: dict[str, Any]) -> list[ValidationError]:
+        """
+        Try to replace the mission with the operator's data.
+        Returns a list of errors. Empty list means it was accepted.
+        On any error, the old mission is kept unchanged.
+        """
+        candidate, errors = merge_with_defaults(incoming)
+        if not errors:
+            errors = validate(candidate)
+        if not errors:
+            self.data = candidate
+        return errors
+
+    def to_dict(self) -> Mission:
+        return self.data
