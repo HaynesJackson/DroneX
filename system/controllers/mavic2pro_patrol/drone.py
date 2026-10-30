@@ -1,4 +1,5 @@
 from controller import Robot
+from mission_config import MissionConfig
 
 from drone_state import DroneState # Drone state PR4
 from obstacle_avoidance import ObstacleAvoider
@@ -32,6 +33,9 @@ class Mavic(Robot):
 
         # Drone state
         self.state = DroneState()
+
+        # Mission the operator set up (filled in through POST /mission)
+        self.mission = MissionConfig()
 
         # Get and enable devices.
         self.camera = self.getDevice("camera")
