@@ -1,253 +1,706 @@
-<html lang="en">
+<html>
+
 <head>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <title>DroneX Control Interface</title>
 </head>
 
-<body>
-    <div style="width: 100vw; height: 100vh; display: flex; flex-direction: row;">
+<body class="h-screen flex flex-col">
+    <div class="flex-1 flex flex-col min-h-0" x-data="missionApp" x-init="init()">
+        <!-- Top nav bar -->
+        <div class="h-16 shrink-0 bg-red-500 p-0 m-0 flex gap-16 items-center">
+            <div class="p-4">
+                <label for="missionId" class="text-white font-semibold">Mission ID</label>
+                <input type="text" id="missionId" placeholder="43-YOSEMITE" class="ml-2 px-2 py-1 rounded">
+            </div>
+            <!-- Mission State Indicators -->
+            <div class="flex gap-2">
+                <template x-for="state in ['idle', 'ready', 'searching', 'investigating', 'confirming', 'found']" :key="state">
+                    <p :class="missionState === state
+                        ? 'bg-white text-red-500 font-bold border-2 border-white'
+                        : 'bg-red-400 text-white border-2 border-red-400'"
+                       class="px-3 py-1 rounded capitalize text-sm"
+                       x-text="state"></p>
+                </template>
+            </div>
 
-        <!-- Existing Drone Controls -->
-        <div x-data="{ droneURL: 'http://127.0.0.1:5000' }">
-            <h1>DroneX Control Interface</h1>
-
-            <button x-on:click="fetch(droneURL + '/command')">
-                Take off
-            </button>
-
-            <br>
-
-            <label for="x">X Coord:</label>
-            <input type="number" id="x" />
-
-            <label for="y">Y Coord:</label>
-            <input type="number" id="y" />
-
-            <button>Search Area</button>
+            <div class="ml-auto p-4 mr-16 text-white font-mono" x-text="time"></div>
         </div>
 
+        <div class="w-screen flex-1 min-h-0 flex flex-row">
+            <!-- Left panel - Mission Configuration / Search Areas -->
+            <div class="h-full w-1/5 bg-gray-100 overflow-y-auto p-4">
+                <!-- Panel Navigation Tabs -->
+                <div class="flex mb-4 border-b border-gray-300">
+                    <button @click="panelView = 'config'"
+                        :class="panelView === 'config' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
+                        class="px-3 py-2 text-sm font-medium">
+                        Mission Config
+                    </button>
+                    <button @click="panelView = 'search-areas'"
+                        :class="panelView === 'search-areas' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
+                        :disabled="missionState === 'idle'"
+                        class="px-3 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed">
+                        Search Areas
+                    </button>
+                </div>
 
-        <!-- Conrad: Operator Mission Initialization -->
-        <div
-            x-data="{
-                missionId: '',
-                lastKnownX: '',
-                lastKnownY: '',
-                searchRadius: '',
-                message: '',
-                error: false,
+                <!-- Mission Configuration Panel -->
+                <div x-show="panelView === 'config'">
+                    <h2 class="text-lg font-bold mb-4">Mission Configuration</h2>
 
-                async initializeMission() {
-                    this.message = '';
-                    this.error = false;
+                    <!-- Status Messages -->
+                    <div x-show="submitStatus === 'success'" class="mb-4 p-2 bg-green-100 border border-green-400 text-green-700 rounded text-sm">
+                        Mission accepted!
+                    </div>
+                    <div x-show="submitStatus === 'error' && generalError" class="mb-4 p-2 bg-red-100 border border-red-400 text-red-700 rounded text-sm" x-text="generalError"></div>
 
-                    const missionId = this.missionId.trim();
+                    <!-- Applied Defaults Display -->
+                    <div x-show="appliedDefaults.length > 0" class="mb-4 p-2 bg-blue-100 border border-blue-400 text-blue-700 rounded text-sm">
+                        <p class="font-semibold mb-1">Defaults applied:</p>
+                        <ul class="list-disc list-inside text-xs">
+                            <template x-for="field in appliedDefaults" :key="field">
+                                <li x-text="field"></li>
+                            </template>
+                        </ul>
+                    </div>
 
-                    if (!missionId) {
-                        this.error = true;
-                        this.message = 'Mission ID is required.';
-                        return;
-                    }
+                    <form @submit.prevent="submitMission()" class="space-y-4">
+                    <!-- Location Info Section -->
+                    <fieldset class="border border-gray-300 rounded p-3">
+                        <legend class="font-semibold text-sm px-1">Location Info</legend>
 
-                    if (this.lastKnownX === '' || this.lastKnownY === '') {
-                        this.error = true;
-                        this.message = 'Last known X and Y coordinates are required.';
-                        return;
-                    }
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Last Known Position (x, y)</label>
+                            <div class="flex gap-2">
+                                <input type="text" x-model="form.last_known_position_x"
+                                    placeholder="x"
+                                    :class="hasError('last_known_position') ? 'border-red-500' : 'border-gray-300'"
+                                    class="w-1/2 px-2 py-1 border rounded text-sm">
+                                <input type="text" x-model="form.last_known_position_y"
+                                    placeholder="y"
+                                    :class="hasError('last_known_position') ? 'border-red-500' : 'border-gray-300'"
+                                    class="w-1/2 px-2 py-1 border rounded text-sm">
+                            </div>
+                            <p x-show="hasError('last_known_position')" x-text="getError('last_known_position')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
 
-                    const x = Number(this.lastKnownX);
-                    const y = Number(this.lastKnownY);
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Minutes Since Seen</label>
+                            <input type="number" x-model="form.minutes_since_seen"
+                                placeholder="0" min="0"
+                                :class="hasError('minutes_since_seen') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                            <p x-show="hasError('minutes_since_seen')" x-text="getError('minutes_since_seen')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+                    </fieldset>
 
-                    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-                        this.error = true;
-                        this.message = 'Last known X and Y coordinates must be valid numbers.';
-                        return;
-                    }
+                    <!-- Person Details Section -->
+                    <fieldset class="border border-gray-300 rounded p-3">
+                        <legend class="font-semibold text-sm px-1">Person Details</legend>
 
-                    if (this.searchRadius === '') {
-                        this.error = true;
-                        this.message = 'Search radius is required.';
-                        return;
-                    }
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Age Group</label>
+                            <select x-model="form.person.age_group"
+                                :class="hasError('person.age_group') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                                <option value="">-- Select --</option>
+                                <option value="child">Child</option>
+                                <option value="adult">Adult</option>
+                                <option value="elderly">Elderly</option>
+                                <option value="unknown">Unknown</option>
+                            </select>
+                            <p x-show="hasError('person.age_group')" x-text="getError('person.age_group')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
 
-                    const radius = Number(this.searchRadius);
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Mobility</label>
+                            <select x-model="form.person.mobility"
+                                :class="hasError('person.mobility') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                                <option value="">-- Select --</option>
+                                <option value="low">Low</option>
+                                <option value="medium">Medium</option>
+                                <option value="high">High</option>
+                                <option value="unknown">Unknown</option>
+                            </select>
+                            <p x-show="hasError('person.mobility')" x-text="getError('person.mobility')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
 
-                    if (!Number.isFinite(radius) || radius <= 0) {
-                        this.error = true;
-                        this.message = 'Search radius must be greater than zero.';
-                        return;
-                    }
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Physical Condition</label>
+                            <select x-model="form.person.physical_condition"
+                                :class="hasError('person.physical_condition') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                                <option value="">-- Select --</option>
+                                <option value="good">Good</option>
+                                <option value="fair">Fair</option>
+                                <option value="poor">Poor</option>
+                                <option value="unknown">Unknown</option>
+                            </select>
+                            <p x-show="hasError('person.physical_condition')" x-text="getError('person.physical_condition')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
 
-                    const command = {
-                        type: 'mission_config',
-                        params: {
-                            mission_id: missionId,
-                            last_known_location: {
-                                x: x,
-                                y: y
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Mobility Limitations</label>
+                            <select x-model="form.person.mobility_limitations"
+                                :class="hasError('person.mobility_limitations') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                                <option value="">-- Select --</option>
+                                <option value="none">None</option>
+                                <option value="minor">Minor</option>
+                                <option value="severe">Severe</option>
+                                <option value="unknown">Unknown</option>
+                            </select>
+                            <p x-show="hasError('person.mobility_limitations')" x-text="getError('person.mobility_limitations')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Familiar With Area</label>
+                            <select x-model="form.person.familiar_with_area"
+                                :class="hasError('person.familiar_with_area') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                                <option value="">-- Select --</option>
+                                <option value="yes">Yes</option>
+                                <option value="no">No</option>
+                                <option value="unknown">Unknown</option>
+                            </select>
+                            <p x-show="hasError('person.familiar_with_area')" x-text="getError('person.familiar_with_area')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+
+                        <!-- Possible Destinations (dynamic list) -->
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Possible Destinations</label>
+                            <template x-for="(dest, index) in form.person.possible_destinations" :key="index">
+                                <div class="flex gap-2 mb-1">
+                                    <input type="text" x-model="dest.x" placeholder="x"
+                                        class="w-2/5 px-2 py-1 border border-gray-300 rounded text-sm">
+                                    <input type="text" x-model="dest.y" placeholder="y"
+                                        class="w-2/5 px-2 py-1 border border-gray-300 rounded text-sm">
+                                    <button type="button" @click="removeDestination(index)"
+                                        class="px-2 py-1 bg-red-500 text-white rounded text-xs">×</button>
+                                </div>
+                            </template>
+                            <button type="button" @click="addDestination()"
+                                class="mt-1 px-2 py-1 bg-gray-500 text-white rounded text-xs">+ Add Destination</button>
+                            <p x-show="hasError('person.possible_destinations')" x-text="getError('person.possible_destinations')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Notes</label>
+                            <textarea x-model="form.person.notes"
+                                placeholder="6'5 man with red puffer jacket"
+                                :class="hasError('person.notes') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm" rows="2"></textarea>
+                            <p x-show="hasError('person.notes')" x-text="getError('person.notes')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+                    </fieldset>
+
+                    <!-- Weather Section -->
+                    <fieldset class="border border-gray-300 rounded p-3">
+                        <legend class="font-semibold text-sm px-1">Weather</legend>
+
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Since Disappearance</label>
+                            <select x-model="form.weather.since_disappearance"
+                                :class="hasError('weather.since_disappearance') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                                <option value="">-- Select --</option>
+                                <option value="clear">Clear</option>
+                                <option value="rain">Rain</option>
+                                <option value="snow">Snow</option>
+                            </select>
+                            <p x-show="hasError('weather.since_disappearance')" x-text="getError('weather.since_disappearance')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Current Weather</label>
+                            <select x-model="form.weather.current"
+                                :class="hasError('weather.current') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                                <option value="">-- Select --</option>
+                                <option value="clear">Clear</option>
+                                <option value="rain">Rain</option>
+                                <option value="fog">Fog</option>
+                                <option value="wind">Wind</option>
+                            </select>
+                            <p x-show="hasError('weather.current')" x-text="getError('weather.current')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+                    </fieldset>
+
+                    <!-- Drone Config Section -->
+                    <fieldset class="border border-gray-300 rounded p-3">
+                        <legend class="font-semibold text-sm px-1">Drone Configuration</legend>
+
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Start Position (x, y)</label>
+                            <div class="flex gap-2">
+                                <input type="text" x-model="form.drone.start_position_x"
+                                    placeholder="x"
+                                    :class="hasError('drone.start_position') ? 'border-red-500' : 'border-gray-300'"
+                                    class="w-1/2 px-2 py-1 border rounded text-sm">
+                                <input type="text" x-model="form.drone.start_position_y"
+                                    placeholder="y"
+                                    :class="hasError('drone.start_position') ? 'border-red-500' : 'border-gray-300'"
+                                    class="w-1/2 px-2 py-1 border rounded text-sm">
+                            </div>
+                            <p x-show="hasError('drone.start_position')" x-text="getError('drone.start_position')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1">Max Flight Minutes</label>
+                            <input type="number" x-model="form.drone.max_flight_minutes"
+                                placeholder="30" min="1" step="0.1"
+                                :class="hasError('drone.max_flight_minutes') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                            <p x-show="hasError('drone.max_flight_minutes')" x-text="getError('drone.max_flight_minutes')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium mb-1">Detection Range</label>
+                            <input type="number" x-model="form.drone.detection_range"
+                                placeholder="20" min="1" step="0.1"
+                                :class="hasError('drone.detection_range') ? 'border-red-500' : 'border-gray-300'"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                            <p x-show="hasError('drone.detection_range')" x-text="getError('drone.detection_range')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+                    </fieldset>
+
+                    <!-- Submit Button -->
+                    <button type="submit"
+                        :disabled="isSubmitting"
+                        :class="isSubmitting ? 'bg-gray-400' : 'bg-blue-500 hover:bg-blue-600'"
+                        class="w-full py-2 text-white font-semibold rounded transition-colors">
+                        <span x-show="!isSubmitting">Submit Mission</span>
+                        <span x-show="isSubmitting">Submitting...</span>
+                    </button>
+                </form>
+                </div>
+
+                <!-- Search Areas Planning Panel -->
+                <div x-show="panelView === 'search-areas'">
+                    <h2 class="text-lg font-bold mb-4">Search Areas</h2>
+
+                    <!-- Mission Summary -->
+                    <div class="mb-4 p-3 bg-white border border-gray-300 rounded">
+                        <h3 class="text-sm font-semibold mb-2">Mission Summary</h3>
+                        <div class="text-xs space-y-1">
+                            <p><span class="font-medium">State:</span> <span class="capitalize" x-text="missionState"></span></p>
+                            <p><span class="font-medium">LKP:</span> (<span x-text="form.last_known_position_x || '0'"></span>, <span x-text="form.last_known_position_y || '0'"></span>)</p>
+                        </div>
+                    </div>
+
+                    <!-- Search Zones List -->
+                    <div class="mb-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-sm font-semibold">Zones</h3>
+                            <button @click="addSearchZone()"
+                                class="px-2 py-1 bg-green-500 text-white rounded text-xs hover:bg-green-600">
+                                + Add Zone
+                            </button>
+                        </div>
+
+                        <div x-show="searchZones.length === 0" class="text-gray-500 text-sm italic p-2">
+                            No search zones defined. Add a zone or draw on the map.
+                        </div>
+
+                        <div class="space-y-2">
+                            <template x-for="(zone, index) in searchZones" :key="zone.id">
+                                <div class="p-2 bg-white border border-gray-300 rounded">
+                                    <div class="flex justify-between items-center mb-2">
+                                        <input type="text" x-model="zone.name"
+                                            class="text-sm font-medium bg-transparent border-b border-transparent hover:border-gray-300 focus:border-blue-500 focus:outline-none"
+                                            :placeholder="'Zone ' + (index + 1)">
+                                        <button @click="removeSearchZone(index)"
+                                            class="text-red-500 hover:text-red-700 text-xs">Remove</button>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2 text-xs">
+                                        <div>
+                                            <label class="block text-gray-500">Priority</label>
+                                            <select x-model="zone.priority" class="w-full px-1 py-0.5 border border-gray-300 rounded text-xs">
+                                                <option value="high">High</option>
+                                                <option value="medium">Medium</option>
+                                                <option value="low">Low</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-gray-500">Status</label>
+                                            <span :class="{
+                                                'text-gray-500': zone.status === 'queued',
+                                                'text-blue-500': zone.status === 'active',
+                                                'text-green-500': zone.status === 'complete'
+                                            }" class="capitalize" x-text="zone.status"></span>
+                                        </div>
+                                    </div>
+                                    <div class="mt-2 text-xs">
+                                        <label class="block text-gray-500">Bounds (x1, y1, x2, y2)</label>
+                                        <div class="flex gap-1">
+                                            <input type="number" x-model="zone.bounds.x1" placeholder="x1"
+                                                class="w-1/4 px-1 py-0.5 border border-gray-300 rounded text-xs">
+                                            <input type="number" x-model="zone.bounds.y1" placeholder="y1"
+                                                class="w-1/4 px-1 py-0.5 border border-gray-300 rounded text-xs">
+                                            <input type="number" x-model="zone.bounds.x2" placeholder="x2"
+                                                class="w-1/4 px-1 py-0.5 border border-gray-300 rounded text-xs">
+                                            <input type="number" x-model="zone.bounds.y2" placeholder="y2"
+                                                class="w-1/4 px-1 py-0.5 border border-gray-300 rounded text-xs">
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="space-y-2">
+                        <button @click="startSearch()"
+                            :disabled="searchZones.length === 0 || missionState === 'searching'"
+                            :class="searchZones.length === 0 || missionState === 'searching' ? 'bg-gray-400' : 'bg-green-500 hover:bg-green-600'"
+                            class="w-full py-2 text-white font-semibold rounded transition-colors">
+                            Start Search
+                        </button>
+                        <button @click="panelView = 'config'"
+                            class="w-full py-2 bg-gray-200 text-gray-700 font-semibold rounded hover:bg-gray-300 transition-colors">
+                            Back to Config
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center panel - Map -->
+            <div class="h-full w-3/5 bg-orange-500">
+                <div x-data="mapComponent" x-init="initMap()" class="w-full h-full flex flex-col">
+                    <!-- Map Container -->
+                    <div x-ref="mapContainer" class="w-full flex-1 min-h-0"></div>
+
+                    <!-- UI Controls using Alpine -->
+                    <div class="py-2">
+                        <button @click="resetView()" class="px-3 py-1 bg-blue-500 text-white rounded">
+                            Reset View
+                        </button>
+                        <button>Add Area</button>
+                        <input type="file">
+                        <button>Load Zones</button>
+                    </div>
+                </div>
+                <script>
+                    document.addEventListener('alpine:init', () => {
+                        // Mission App Component
+                        Alpine.data('missionApp', () => ({
+                            time: '',
+                            missionState: 'idle',
+                            panelView: 'config', // 'config' or 'search-areas'
+                            searchZones: [],
+                            nextZoneId: 1,
+                            form: {
+                                last_known_position_x: '',
+                                last_known_position_y: '',
+                                minutes_since_seen: '',
+                                person: {
+                                    age_group: '',
+                                    mobility: '',
+                                    physical_condition: '',
+                                    mobility_limitations: '',
+                                    familiar_with_area: '',
+                                    possible_destinations: [],
+                                    notes: ''
+                                },
+                                weather: {
+                                    since_disappearance: '',
+                                    current: ''
+                                },
+                                drone: {
+                                    start_position_x: '',
+                                    start_position_y: '',
+                                    max_flight_minutes: '',
+                                    detection_range: ''
+                                }
                             },
-                            search_radius: radius
-                        }
-                    };
+                            errors: {},
+                            generalError: '',
+                            submitStatus: '',
+                            isSubmitting: false,
+                            appliedDefaults: [],
+                            pollingInterval: null,
 
-                    try {
-                        const response = await fetch('/command', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json'
+                            init() {
+                                this.updateTime();
+                                setInterval(() => this.updateTime(), 1000);
+                                this.fetchMissionState();
+                                // Poll mission state every 5 seconds
+                                this.pollingInterval = setInterval(() => this.fetchMissionState(), 5000);
                             },
-                            body: JSON.stringify(command)
+
+                            updateTime() {
+                                this.time = new Date().toLocaleTimeString();
+                            },
+
+                            async fetchMissionState() {
+                                try {
+                                    const response = await fetch('http://127.0.0.1:5000/mission');
+                                    if (response.ok) {
+                                        const data = await response.json();
+                                        this.missionState = data.mission_state;
+                                    }
+                                } catch (error) {
+                                    console.error('Failed to fetch mission state:', error);
+                                }
+                            },
+
+                            hasError(field) {
+                                return field in this.errors;
+                            },
+
+                            getError(field) {
+                                return this.errors[field] || '';
+                            },
+
+                            addDestination() {
+                                this.form.person.possible_destinations.push({ x: '', y: '' });
+                            },
+
+                            removeDestination(index) {
+                                this.form.person.possible_destinations.splice(index, 1);
+                            },
+
+                            addSearchZone() {
+                                this.searchZones.push({
+                                    id: this.nextZoneId++,
+                                    name: `Zone ${this.searchZones.length + 1}`,
+                                    priority: 'medium',
+                                    status: 'queued',
+                                    bounds: { x1: '', y1: '', x2: '', y2: '' }
+                                });
+                            },
+
+                            removeSearchZone(index) {
+                                this.searchZones.splice(index, 1);
+                            },
+
+                            async startSearch() {
+                                // TODO: POST search zones to backend and start the search
+                                console.log('Starting search with zones:', this.searchZones);
+                                // For now, just update local state
+                                this.searchZones.forEach(zone => {
+                                    if (zone.status === 'queued') {
+                                        zone.status = 'queued'; // Will be updated by backend
+                                    }
+                                });
+                            },
+
+                            buildPayload() {
+                                const payload = {};
+
+                                // Last known position - only if both x and y are filled
+                                if (this.form.last_known_position_x !== '' || this.form.last_known_position_y !== '') {
+                                    const x = parseFloat(this.form.last_known_position_x);
+                                    const y = parseFloat(this.form.last_known_position_y);
+                                    payload.last_known_position = [
+                                        isNaN(x) ? this.form.last_known_position_x : x,
+                                        isNaN(y) ? this.form.last_known_position_y : y
+                                    ];
+                                }
+
+                                // Minutes since seen
+                                if (this.form.minutes_since_seen !== '') {
+                                    const val = parseFloat(this.form.minutes_since_seen);
+                                    payload.minutes_since_seen = isNaN(val) ? this.form.minutes_since_seen : val;
+                                }
+
+                                // Person object
+                                const person = {};
+                                if (this.form.person.age_group !== '') person.age_group = this.form.person.age_group;
+                                if (this.form.person.mobility !== '') person.mobility = this.form.person.mobility;
+                                if (this.form.person.physical_condition !== '') person.physical_condition = this.form.person.physical_condition;
+                                if (this.form.person.mobility_limitations !== '') person.mobility_limitations = this.form.person.mobility_limitations;
+                                if (this.form.person.familiar_with_area !== '') person.familiar_with_area = this.form.person.familiar_with_area;
+                                if (this.form.person.notes !== '') person.notes = this.form.person.notes;
+
+                                // Possible destinations - convert and include only if not empty
+                                if (this.form.person.possible_destinations.length > 0) {
+                                    const destinations = this.form.person.possible_destinations.map(d => {
+                                        const x = parseFloat(d.x);
+                                        const y = parseFloat(d.y);
+                                        return [isNaN(x) ? d.x : x, isNaN(y) ? d.y : y];
+                                    });
+                                    person.possible_destinations = destinations;
+                                }
+
+                                if (Object.keys(person).length > 0) payload.person = person;
+
+                                // Weather object
+                                const weather = {};
+                                if (this.form.weather.since_disappearance !== '') weather.since_disappearance = this.form.weather.since_disappearance;
+                                if (this.form.weather.current !== '') weather.current = this.form.weather.current;
+                                if (Object.keys(weather).length > 0) payload.weather = weather;
+
+                                // Drone object
+                                const drone = {};
+                                if (this.form.drone.start_position_x !== '' || this.form.drone.start_position_y !== '') {
+                                    const x = parseFloat(this.form.drone.start_position_x);
+                                    const y = parseFloat(this.form.drone.start_position_y);
+                                    drone.start_position = [
+                                        isNaN(x) ? this.form.drone.start_position_x : x,
+                                        isNaN(y) ? this.form.drone.start_position_y : y
+                                    ];
+                                }
+                                if (this.form.drone.max_flight_minutes !== '') {
+                                    const val = parseFloat(this.form.drone.max_flight_minutes);
+                                    drone.max_flight_minutes = isNaN(val) ? this.form.drone.max_flight_minutes : val;
+                                }
+                                if (this.form.drone.detection_range !== '') {
+                                    const val = parseFloat(this.form.drone.detection_range);
+                                    drone.detection_range = isNaN(val) ? this.form.drone.detection_range : val;
+                                }
+                                if (Object.keys(drone).length > 0) payload.drone = drone;
+
+                                return payload;
+                            },
+
+                            parseErrors(errorArray) {
+                                this.errors = {};
+                                this.generalError = '';
+                                for (const err of errorArray) {
+                                    if (err.field === null) {
+                                        this.generalError = err.message;
+                                    } else {
+                                        this.errors[err.field] = err.message;
+                                    }
+                                }
+                            },
+
+                            findAppliedDefaults(submitted, returned) {
+                                const defaults = [];
+
+                                // Check top-level fields
+                                if (!('last_known_position' in submitted)) {
+                                    defaults.push('last_known_position');
+                                }
+                                if (!('minutes_since_seen' in submitted)) {
+                                    defaults.push('minutes_since_seen');
+                                }
+
+                                // Check person fields
+                                const personFields = ['age_group', 'mobility', 'physical_condition', 'mobility_limitations', 'familiar_with_area', 'possible_destinations', 'notes'];
+                                for (const field of personFields) {
+                                    if (!submitted.person || !(field in submitted.person)) {
+                                        defaults.push(`person.${field}`);
+                                    }
+                                }
+
+                                // Check weather fields
+                                const weatherFields = ['since_disappearance', 'current'];
+                                for (const field of weatherFields) {
+                                    if (!submitted.weather || !(field in submitted.weather)) {
+                                        defaults.push(`weather.${field}`);
+                                    }
+                                }
+
+                                // Check drone fields
+                                const droneFields = ['start_position', 'max_flight_minutes', 'detection_range'];
+                                for (const field of droneFields) {
+                                    if (!submitted.drone || !(field in submitted.drone)) {
+                                        defaults.push(`drone.${field}`);
+                                    }
+                                }
+
+                                return defaults;
+                            },
+
+                            async submitMission() {
+                                this.isSubmitting = true;
+                                this.errors = {};
+                                this.generalError = '';
+                                this.submitStatus = '';
+                                this.appliedDefaults = [];
+
+                                const payload = this.buildPayload();
+
+                                try {
+                                    const response = await fetch('http://127.0.0.1:5000/mission', {
+                                        method: 'POST',
+                                        headers: {
+                                            'Content-Type': 'application/json'
+                                        },
+                                        body: JSON.stringify(payload)
+                                    });
+
+                                    const data = await response.json();
+
+                                    if (response.ok && data.status === 'accepted') {
+                                        this.submitStatus = 'success';
+                                        this.missionState = data.mission_state;
+
+                                        // Fetch the full mission to determine applied defaults
+                                        const missionResponse = await fetch('http://127.0.0.1:5000/mission');
+                                        if (missionResponse.ok) {
+                                            const missionData = await missionResponse.json();
+                                            this.appliedDefaults = this.findAppliedDefaults(payload, missionData.mission);
+                                        }
+
+                                        // Switch to search areas panel after successful submission
+                                        setTimeout(() => {
+                                            this.panelView = 'search-areas';
+                                        }, 500);
+                                    } else {
+                                        this.submitStatus = 'error';
+                                        if (data.errors) {
+                                            this.parseErrors(data.errors);
+                                        }
+                                    }
+                                } catch (error) {
+                                    console.error('Submit error:', error);
+                                    this.submitStatus = 'error';
+                                    this.generalError = 'Failed to connect to server';
+                                } finally {
+                                    this.isSubmitting = false;
+                                }
+                            }
+                        }));
+
+                        // Map Component
+                        Alpine.data('mapComponent', () => {
+                            // Leaflet objects must stay out of Alpine's reactive proxy
+                            let map = null;
+                            let markerLayer = null;
+                            return {
+
+                            initMap() {
+                                // Initialize Leaflet map targeting the x-ref element
+                                map = L.map(this.$refs.mapContainer).setView([37.83296235359295, -119.49099766513568], 15);
+
+                                // Add Jawg tile layer
+
+                                L.tileLayer('https://tile.jawg.io/jawg-terrain/{z}/{x}/{y}{r}.png?access-token={accessToken}', {
+                                    attribution: '<a href="https://jawg.io" title="Tiles Courtesy of Jawg Maps" target="_blank">&copy; <b>Jawg</b>Maps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                                    minZoom: 0,
+                                    maxZoom: 22,
+                                    accessToken: 'YOUR_JAWG_ACCESS_TOKEN__________________________________________'
+                                }).addTo(map)
+
+                                // Create a layer group for dynamic markers
+                                markerLayer = L.layerGroup().addTo(map);
+                                L.marker([37.83296235359295, -119.49099766513568]).addTo(markerLayer);
+                            },
+
+                            resetView() {
+                                map.setView([37.83296235359295, -119.49099766513568], 18);
+                            }
+                            };
                         });
-
-                        if (!response.ok) {
-                            throw new Error(`HTTP ${response.status}`);
-                        }
-
-                        const result = await response.json();
-
-                        this.error = false;
-                        this.message =
-                            `Mission ${missionId} configuration accepted. ` +
-                            `Last known location: (${x}, ${y}). ` +
-                            `Search radius: ${radius} m. ` +
-                            `Command ID: ${result.command_id}.`;
-
-                    } catch (error) {
-                        console.error(error);
-                        this.error = true;
-                        this.message =
-                            'Mission initialization failed. Could not contact drone controller.';
-                    }
-                },
-
-                clearMission() {
-                    this.missionId = '';
-                    this.lastKnownX = '';
-                    this.lastKnownY = '';
-                    this.searchRadius = '';
-                    this.message = '';
-                    this.error = false;
-                }
-            }"
-            style="padding: 20px;"
-        >
-            <h2>Mission Initialization</h2>
-
-            <label for="mission-id">Mission ID:</label>
-            <input
-                type="text"
-                id="mission-id"
-                x-model="missionId"
-                placeholder="search-001"
-            />
-
-            <br><br>
-
-            <label for="last-known-x">Last Known X:</label>
-            <input
-                type="number"
-                id="last-known-x"
-                step="any"
-                x-model="lastKnownX"
-            />
-
-            <br><br>
-
-            <label for="last-known-y">Last Known Y:</label>
-            <input
-                type="number"
-                id="last-known-y"
-                step="any"
-                x-model="lastKnownY"
-            />
-
-            <br><br>
-
-            <label for="search-radius">Search Radius:</label>
-            <input
-                type="number"
-                id="search-radius"
-                min="0"
-                step="any"
-                x-model="searchRadius"
-            />
-            meters
-
-            <br><br>
-
-            <button
-                type="button"
-                x-on:click="initializeMission()"
-            >
-                Initialize Mission
-            </button>
-
-            <button
-                type="button"
-                x-on:click="clearMission()"
-            >
-                Clear
-            </button>
-
-            <p
-                x-show="message"
-                x-text="message"
-                x-bind:style="error ? 'color: red;' : 'color: green;'"
-            ></p>
+                    });
+                </script>
+            </div>
+            <!-- Right panel -->
+            <div class="h-full w-1/5 bg-green-500">
+                <div class="aspect-video w-full bg-blue-500">Live Video feed</div>
+            </div>
         </div>
-
-
-        <!-- Existing Drone Telemetry -->
-        <div x-data="{
-            data: null,
-            droneURL: 'http://127.0.0.1:5000',
-            timer: null,
-            async fetchData() {
-                try {
-                    const resp = await fetch(this.droneURL + '/state')
-                    this.data = await resp.json()
-                } catch (error) {
-                    console.error('Fetch error:' + error + '. Is the droneURL pointing at the right location?');
-                }
-            },
-            init() {
-                // fetch on load
-                this.fetchData();
-
-                // poll every 100ms
-                this.timer = setInterval(() => {
-                    this.fetchData()
-                }, 100);
-            },
-            destroy() {
-                clearInterval(this.timer)
-            }
-        }">
-            <ul>
-                <li>Altitude: <span x-text="data && data.altitude"></span></li>
-                <li>Heading: <span x-text="data && data.heading"></span></li>
-                <li>Current Task: <span x-text="data && data.current_task"></span></li>
-                <li>Destination: <span x-text="data && data.destination"></span></li>
-                <li>Mission State: <span x-text="data && data.mission_state"></span></li>
-                <li>Is Moving: <span x-text="data && data.is_moving"></span></li>
-                <li>Obstacle Ahead: <span x-text="data && data.obstacle_ahead"></span></li>
-                <li>Person Detected: <span x-text="data && data.person_detected"></span></li>
-                <li>Position: <span x-text="data && data.position"></span></li>
-                <li>Reached Location: <span x-text="data && data.reached_location"></span></li>
-                <li>Last Command ID: <span x-text="data && data.last_command_id"></span></li>
-                <li>Task Stack: <span x-text="data ? JSON.stringify(data.task_stack) : ''"></span></li>
-            </ul>
-
-            <h1
-                x-show="data && data.person_detected == true"
-                style="font-size: 8em; color: red; background-color: aqua;"
-            >
-                FOUND PERSON!!!
-            </h1>
-
-            <pre x-text="data ? JSON.stringify(data) : ''"></pre>
-        </div>
-
     </div>
 </body>
 
