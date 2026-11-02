@@ -39,7 +39,14 @@ def post_command():
     robot.state.last_command_id += 1 # Bumps counter as acknowledgment 
     return jsonify({"status": "accepted", "command_id": robot.state.last_command_id})
 
-
+@app.route("/coverage", methods=["GET"])
+def get_coverage():
+    """Send the coverage grid to the UI."""
+    r = get_robot()
+    x, y, _ = r.state.position
+    data = r.coverage.to_dict()
+    data["nearest_unseen"] = r.coverage.nearest_unseen(x, y)
+    return jsonify(data)
 
 
 def run_server():
