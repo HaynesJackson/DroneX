@@ -1,6 +1,7 @@
 """Holds the mission the operator set up, and checks it before it is accepted."""
 
 import copy
+import math
 from typing import Any, TypedDict
 
 
@@ -54,8 +55,13 @@ CHOICES = {
 
 
 def is_number(value: object) -> bool:
-    # In Python, True/False count as ints, so rule them out explicitly
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    # True/False count as ints in Python
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return True
+    # Reject NaN and infinity
+    return isinstance(value, float) and math.isfinite(value)
 
 
 def is_position(value: object) -> bool:
@@ -149,8 +155,10 @@ class MissionConfig:
         On any error, the old mission is kept unchanged.
         """
         candidate, errors = merge_with_defaults(incoming)
-        if not errors:
-            errors = validate(candidate)
+
+        # Candidate always has the default shape, so values can always be checked
+        errors = errors + validate(candidate)
+
         if not errors:
             self.data = candidate
         return errors
