@@ -84,6 +84,10 @@ def post_mission():
 
 
 
+from mission_start import install_start
+install_start(app, get_robot)
+
+
 def run_server():
     app.run(host="localhost", port=5000, debug=False, use_reloader=False)
 

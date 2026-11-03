@@ -1,5 +1,6 @@
 from controller import Robot
 from mission_config import MissionConfig
+from mission_start import MissionStart
 
 from drone_state import DroneState # Drone state PR4
 from obstacle_avoidance import ObstacleAvoider
@@ -36,6 +37,7 @@ class Mavic(Robot):
 
         # Mission the operator set up (filled in through POST /mission)
         self.mission = MissionConfig()
+        self.mission_start = MissionStart()
 
         # Get and enable devices.
         self.camera = self.getDevice("camera")
@@ -73,7 +75,7 @@ class Mavic(Robot):
                   self.rear_left_motor, self.rear_right_motor]
         for motor in motors:
             motor.setPosition(float('inf'))
-            motor.setVelocity(1)
+            motor.setVelocity(0)
 
         self.current_pose = 6 * [0]  # X, Y, Z, yaw, pitch, roll
         self.target_altitude = 0
@@ -152,10 +154,19 @@ class Mavic(Robot):
 
 
             # Consume pending_command from FLASK
-            if self.pending_command is not None:
-                cmd = self.pending_command
-                self.pending_command = None
-                commands.dispatch(self, cmd)
+            with self.mission_start.lock:
+                self.mission_start.consume(self)
+                active = self.state.mission_state.value not in ('idle', 'ready')
+                if self.pending_command is not None:
+                    cmd = self.pending_command
+                    self.pending_command = None
+                    if active:
+                        commands.dispatch(self, cmd)
+            if not active:
+                for motor in (self.front_left_motor, self.front_right_motor,
+                              self.rear_left_motor, self.rear_right_motor):
+                    motor.setVelocity(0)
+                continue
 
             # Move to target
             if altitude > self.target_altitude - 1:
