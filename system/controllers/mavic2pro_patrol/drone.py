@@ -10,6 +10,7 @@ import commands
 import numpy as np
 
 from util import clamp
+from coverage_grid import CoverageGrid
 
 
 class Mavic(Robot):
@@ -88,6 +89,9 @@ class Mavic(Robot):
         # Haiden addition: RF-DETR person detection
         self.person_detector = PersonDetector(self.camera, self.state)
 
+        # Shubham addition: coverage grid (#46)
+        self.coverage = CoverageGrid(x_start=-70, y_start=0, width=50, height=30, cell_size=2)
+
     def set_position(self, pos):
         """
         Set the new absolute position of the robot
@@ -143,6 +147,9 @@ class Mavic(Robot):
             self.state.position = [x_pos, y_pos, altitude]
             self.state.heading = yaw
             self.state.altitude = altitude
+
+            #Shubham addition: mark where the drone has been
+            self.coverage.update(x_pos, y_pos, altitude)
 
             # Read Lidar
             obstacle_detected = self.obstacle_avoider.update(self.lidar.getRangeImage())
