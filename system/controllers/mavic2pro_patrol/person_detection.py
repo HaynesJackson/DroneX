@@ -28,7 +28,6 @@ class PersonDetector:
 
         self.last_capture = -1.0
         self.future = None
-        self.frame = None
 
         print("Loading RF-DETR model...", flush=True)
         self.model = RFDETRLarge(pretrain_weights=str(weights), num_classes=1)
@@ -46,27 +45,17 @@ class PersonDetector:
         if self.future is not None and self.future.done():
             try:
                 results = self.future.result()
-                annotated = self.frame.copy()
 
                 # Share detection status with DroneState
                 self.state.person_detected = len(results) > 0
 
-                for box, score in zip(results.xyxy, results.confidence):
-                    x1, y1, x2, y2 = map(int, box)
-                    cv2.rectangle(annotated, (x1, y1), (x2, y2), (0, 255, 0), 2)
-                    label = f"Person: {score:.2%}"
-                    cv2.putText(annotated, label, (x1, max(y1 - 10, 20)),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
-                    print(label)
+                if self.state.person_detected:
+                    print(f"Person detected: {len(results)}")
 
-                # cv2.imwrite(str(self.detection_folder / "drone_detection.png"), annotated)
-                # cv2.imshow("Drone Detection", annotated)
-                # cv2.waitKey(1)  # Needed for OpenCV window to update
             except Exception as error:
                 print(f"Error during detection: {error}")
             finally:
                 self.future = None
-                self.frame = None
 
         # Capture once per interval; never queues more than one inference at a time
         if now - self.last_capture >= self.CAPTURE_INTERVAL:
@@ -77,6 +66,7 @@ class PersonDetector:
                     height = self.camera.getHeight()
                     bgra = np.frombuffer(raw, dtype=np.uint8).reshape((height, width, 4))
                     image = cv2.cvtColor(bgra, cv2.COLOR_BGRA2BGR)
-                    self.frame = image.copy()
-                    self.future = self.executor.submit(self.detect, image.copy())
+
+                    # Runs inference detection in background now without copying the image
+                    self.future = self.executor.submit(self.detect, image)
             self.last_capture = now

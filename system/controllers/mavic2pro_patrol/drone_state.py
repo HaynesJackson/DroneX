@@ -3,10 +3,12 @@
 from enum import Enum
 
 class MissionState(Enum):
-    IDLE = "idle"
-    SEARCHING = "searching"
-    INVESTIGATING = "investigating"
-    FOUND = "found"
+    IDLE = "idle"  # No valid mission
+    READY = "ready" # Valid mission submitted, waiting to start
+    SEARCHING = "searching" # Running the main search
+    INVESTIGATING = "investigating" # Doing a time-boxed operator task 
+    CONFIRMING = "confirming" # Person detected, waiting for operator confirmation
+    FOUND = "found" # Operator confirmed the person
 
 class DroneState:
     def __init__(self):
