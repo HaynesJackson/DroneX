@@ -35,6 +35,53 @@ added or renamed there, update this document in the same change.
 - `confirming`: person detected, waiting for operator confirm/reject
 - `found`: operator confirmed the person
 
+### GET /camera/stream
+
+Returns a continuous MJPEG stream containing the
+latest Webots camera frame as a JPEG. The framerate is configurable from 5
+to 30 frames per second and defaults to 5 (JPEG quality 70); the first frame is
+available after the controller's first camera capture. The Operator UI embeds
+this endpoint directly in its Live Camera panel.
+
+### GET /camera/settings
+
+Returns the current preview settings:
+
+```
+{"fps": 5, "enabled": true}
+```
+
+### POST /camera/settings
+
+Updates the preview rate and/or enabled state. `fps` must be an integer from 5
+through 30, and `enabled` must be a boolean. Either field may be sent by itself.
+
+Request:
+
+```
+{"fps": 15}
+```
+
+Success (200):
+
+```
+{"status": "accepted", "fps": 15, "enabled": true}
+```
+
+Invalid input returns 400 with an `error` message. The Live Camera slider and
+toggle use this endpoint. Disabling the preview stops JPEG encoding and
+streaming, while camera capture for person detection continues at its existing
+cadence.
+
+Camera reads and JPEG encoding remain on the Webots controller thread. Preview
+capture is throttled independently from person detection, which continues to
+run on its existing worker thread and capture cadence. Higher preview rates may
+increase simulation cost. To assess the preview's cost, compare the Webots step
+rate with the Live Camera toggle on and off, using the same world, mission,
+frame-rate setting, and rendering settings. The project has not set a numerical
+acceptable margin yet; record that agreed threshold and the measured rates when
+running this check.
+
 
 
 ### GET /mission

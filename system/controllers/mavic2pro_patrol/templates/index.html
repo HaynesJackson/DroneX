@@ -436,11 +436,15 @@
                             isSubmitting: false,
                             appliedDefaults: [],
                             pollingInterval: null,
+                            cameraFps: 5,
+                            cameraStreamEnabled: true,
+                            cameraSettingsError: '',
 
                             init() {
                                 this.updateTime();
                                 setInterval(() => this.updateTime(), 1000);
                                 this.fetchMissionState();
+                                this.fetchCameraSettings();
                                 // Poll mission state every 5 seconds
                                 this.pollingInterval = setInterval(() => this.fetchMissionState(), 5000);
                             },
@@ -459,6 +463,49 @@
                                 } catch (error) {
                                     console.error('Failed to fetch mission state:', error);
                                 }
+                            },
+
+                            async fetchCameraSettings() {
+                                try {
+                                    const response = await fetch('/camera/settings');
+                                    if (!response.ok) throw new Error('Unable to load camera settings');
+                                    const settings = await response.json();
+                                    this.cameraFps = settings.fps;
+                                    this.cameraStreamEnabled = settings.enabled;
+                                } catch (error) {
+                                    console.error('Failed to load camera settings:', error);
+                                }
+                            },
+
+                            async saveCameraSettings(changes) {
+                                const previous = { fps: this.cameraFps, enabled: this.cameraStreamEnabled };
+                                this.cameraSettingsError = '';
+                                try {
+                                    const response = await fetch('/camera/settings', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(changes)
+                                    });
+                                    const settings = await response.json();
+                                    if (!response.ok) throw new Error(settings.error || 'Unable to update camera settings');
+                                    this.cameraFps = settings.fps;
+                                    this.cameraStreamEnabled = settings.enabled;
+                                } catch (error) {
+                                    Object.assign(this, {
+                                        cameraFps: previous.fps,
+                                        cameraStreamEnabled: previous.enabled,
+                                        cameraSettingsError: 'Could not update camera settings'
+                                    });
+                                    console.error('Camera settings update failed:', error);
+                                }
+                            },
+
+                            setCameraFps(value) {
+                                this.saveCameraSettings({ fps: Number(value) });
+                            },
+
+                            setCameraStreamEnabled(enabled) {
+                                this.saveCameraSettings({ enabled });
                             },
 
                             hasError(field) {
@@ -706,8 +753,34 @@
                 </script>
             </div>
             <!-- Right panel -->
-            <div class="h-full w-1/5 bg-green-500">
-                <div class="aspect-video w-full bg-blue-500">Live Video feed</div>
+            <div class="h-full w-1/5 bg-gray-900 p-3 flex flex-col">
+                <h2 class="text-white font-semibold mb-2">Live Camera</h2>
+                <template x-if="cameraStreamEnabled">
+                    <img src="/camera/stream" alt="Live drone camera feed"
+                        class="w-full aspect-video object-contain bg-black rounded"
+                        style="image-rendering: auto">
+                </template>
+                <template x-if="!cameraStreamEnabled">
+                    <div class="w-full aspect-video flex items-center justify-center bg-black rounded text-gray-400 text-sm">
+                        Camera feed paused
+                    </div>
+                </template>
+                <div class="mt-3 text-white">
+                    <label for="cameraFps" class="flex justify-between text-sm">
+                        <span>Frame rate</span>
+                        <span x-text="`${cameraFps} fps`"></span>
+                    </label>
+                    <input id="cameraFps" type="range" min="5" max="30" step="1"
+                        :value="cameraFps" @change="setCameraFps($event.target.value)"
+                        :disabled="!cameraStreamEnabled"
+                        class="w-full mt-1 disabled:opacity-40">
+                    <label class="mt-3 flex items-center gap-2 text-sm">
+                        <input type="checkbox" :checked="cameraStreamEnabled"
+                            @change="setCameraStreamEnabled($event.target.checked)">
+                        <span>Enable live feed</span>
+                    </label>
+                    <p class="text-xs text-red-300 mt-1" x-show="cameraSettingsError" x-text="cameraSettingsError"></p>
+                </div>
             </div>
         </div>
     </div>

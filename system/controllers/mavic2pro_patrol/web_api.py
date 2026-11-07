@@ -1,7 +1,9 @@
 """Contains anything relating to the operator control interface. This handles serving the UI, as well as being the REST API interface for interacting with the Mavic object"""
 
 
-from flask import Flask, jsonify, request, render_template
+import time
+
+from flask import Flask, Response, jsonify, request, render_template
 from flask_cors import CORS
 from drone import Mavic
 from drone_state import MissionState
@@ -32,6 +34,47 @@ def get_state():
     """Return the current drone state as JSON."""
     return jsonify(get_robot().state.to_dict())
 
+
+@app.route("/camera/stream", methods=["GET"])
+def camera_stream():
+    """Stream the latest camera JPEG frames as an MJPEG response."""
+    def frames():
+        while True:
+            detector = get_robot().person_detector
+            fps, enabled = detector.stream_settings()
+            frame = detector.latest_jpeg()
+            if enabled and frame is not None:
+                yield (b"--frame\r\n"
+                       b"Content-Type: image/jpeg\r\n"
+                       b"Cache-Control: no-store\r\n\r\n" + frame + b"\r\n")
+            time.sleep(1.0 / fps if enabled else 0.25)
+
+    return Response(
+        frames(),
+        mimetype="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
+
+
+@app.route("/camera/settings", methods=["GET", "POST"])
+def camera_settings():
+    """Read or update camera preview settings."""
+    detector = get_robot().person_detector
+    if request.method == "GET":
+        fps, enabled = detector.stream_settings()
+        return jsonify({"fps": fps, "enabled": enabled})
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"status": "rejected", "error": "body must be a JSON object"}), 400
+    fps, enabled = detector.stream_settings()
+    try:
+        detector.set_stream_settings(payload.get("fps", fps), payload.get("enabled", enabled))
+    except ValueError as error:
+        return jsonify({"status": "rejected", "error": str(error)}), 400
+    fps, enabled = detector.stream_settings()
+    return jsonify({"status": "accepted", "fps": fps, "enabled": enabled})
+
 @app.route("/command", methods=["POST"])
 def post_command():
     """Accept a command from the operator interface."""
@@ -40,6 +83,14 @@ def post_command():
     robot.state.last_command_id += 1 # Bumps counter as acknowledgment 
     return jsonify({"status": "accepted", "command_id": robot.state.last_command_id})
 
+@app.route("/coverage", methods=["GET"])
+def get_coverage():
+    """Send the coverage grid to the UI."""
+    r = get_robot()
+    x, y, _ = r.state.position
+    data = r.coverage.to_dict()
+    data["nearest_unseen"] = r.coverage.nearest_unseen(x, y)
+    return jsonify(data)
 
 @app.route("/mission", methods=["GET"])
 def get_mission():
