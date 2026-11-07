@@ -367,12 +367,19 @@
 
                     <!-- Action Buttons -->
                     <div class="space-y-2">
-                        <button @click="startSearch()"
-                            :disabled="searchZones.length === 0 || missionState === 'searching'"
-                            :class="searchZones.length === 0 || missionState === 'searching' ? 'bg-gray-400' : 'bg-green-500 hover:bg-green-600'"
-                            class="w-full py-2 text-white font-semibold rounded transition-colors">
+                        <button type="button" data-testid="pbi67-start-search" @click="startSearch()"
+                            :disabled="searchZones.length === 0 || missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending"
+                            :class="searchZones.length === 0 || missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending ? 'bg-gray-400' : 'bg-green-500 hover:bg-green-600'"
+                            class="w-full py-2 text-white font-semibold rounded transition-colors disabled:cursor-not-allowed">
                             Start Search
                         </button>
+                        <p x-show="missionState !== 'ready' && missionState !== 'searching'"
+                            class="text-xs text-red-600">
+                            Mission must be ready before starting.
+                        </p>
+                        <p x-show="$store.pbi67Start.message"
+                            class="text-xs text-gray-700"
+                            x-text="$store.pbi67Start.message"></p>
                         <button @click="panelView = 'config'"
                             class="w-full py-2 bg-gray-200 text-gray-700 font-semibold rounded hover:bg-gray-300 transition-colors">
                             Back to Config
@@ -539,14 +546,11 @@
                             },
 
                             async startSearch() {
-                                // TODO: POST search zones to backend and start the search
-                                console.log('Starting search with zones:', this.searchZones);
-                                // For now, just update local state
-                                this.searchZones.forEach(zone => {
-                                    if (zone.status === 'queued') {
-                                        zone.status = 'queued'; // Will be updated by backend
-                                    }
-                                });
+                                if (this.searchZones.length === 0) {
+                                    return false;
+                                }
+
+                                return await window.DroneXStart.start(this);
                             },
 
                             buildPayload() {
