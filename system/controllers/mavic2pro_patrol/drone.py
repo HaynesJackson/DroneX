@@ -1,3 +1,4 @@
+
 from controller import Robot
 from mission_config import MissionConfig
 
@@ -55,15 +56,14 @@ class Mavic(Robot):
         self.obstacle_avoider = ObstacleAvoider()
 
         # Commands from the Flask thread land here; the main loop picks
-        # them up and clears it. 
+        # them up and clears it.
         # It holds one dict shaped like:
         #   {"type": "transit", "params": {"coords": [x, y]}}
         # "type" says which operation to run, "params" carries whatever
         # that operation needs. The main loop passes it to
         # commands.dispatch() and clears the slot back to None.
         self.pending_command = None
-        
-        
+
         self.front_left_motor = self.getDevice("front left propeller")
         self.front_right_motor = self.getDevice("front right propeller")
         self.rear_left_motor = self.getDevice("rear left propeller")
@@ -148,7 +148,10 @@ class Mavic(Robot):
             self.state.heading = yaw
             self.state.altitude = altitude
 
-            #Shubham addition: mark where the drone has been
+            # PBI #61: Update heartbeat every simulation step
+            self.state.sim_tick += 1
+
+            # Shubham addition: mark where the drone has been
             self.coverage.update(x_pos, y_pos, altitude)
 
             # Read Lidar
@@ -156,7 +159,6 @@ class Mavic(Robot):
 
             # Publish Lidar readings into the shared state.
             self.state.obstacle_ahead = obstacle_detected
-
 
             # Consume pending_command from FLASK
             if self.pending_command is not None:
@@ -179,7 +181,6 @@ class Mavic(Robot):
             # Obstacle avoidance overrides the task's steering while blocked
             yaw_disturbance, pitch_disturbance = self.obstacle_avoider.override(yaw_disturbance, pitch_disturbance)
 
-    
             roll_input = self.K_ROLL_P * clamp(roll, -1, 1) + roll_acceleration + roll_disturbance
             pitch_input = self.K_PITCH_P * clamp(pitch, -1, 1) + pitch_acceleration + pitch_disturbance
             yaw_input = yaw_disturbance

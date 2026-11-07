@@ -12,7 +12,7 @@
 </head>
 
 <body class="h-screen flex flex-col">
-    <div class="flex-1 flex flex-col min-h-0" x-data="missionApp" x-init="init()">
+    <div class="flex-1 flex flex-col min-h-0" x-data="missionApp">
         <!-- Top nav bar -->
         <div class="h-16 shrink-0 bg-red-500 p-0 m-0 flex gap-16 items-center">
             <div class="p-4">
@@ -31,6 +31,28 @@
             </div>
 
             <div class="ml-auto p-4 mr-16 text-white font-mono" x-text="time"></div>
+        </div>
+
+        <!-- PBI #61: Connection and telemetry freshness -->
+        <div class="bg-gray-900 text-white px-4 py-2 flex flex-wrap items-center gap-3 text-sm"
+             role="status" aria-live="polite">
+            <span class="w-3 h-3 rounded-full shrink-0"
+                  :class="{
+                      'bg-green-500': controllerStatus === 'connected',
+                      'bg-yellow-400': controllerStatus === 'stale',
+                      'bg-red-500': controllerStatus === 'disconnected',
+                      'bg-gray-400': controllerStatus === 'connecting'
+                  }"></span>
+            <span class="font-semibold"
+                  x-text="controllerStatus === 'connected' ? 'Connected'
+                      : controllerStatus === 'stale' ? 'Stale Telemetry'
+                      : controllerStatus === 'disconnected' ? 'Disconnected / Stalled'
+                      : 'Connecting...'"></span>
+            <span class="text-gray-300" x-text="controllerMessage"></span>
+            <span x-show="controllerStatus !== 'connected'"
+                  class="text-yellow-300 text-xs font-medium">
+                Displayed mission and camera information may be outdated.
+            </span>
         </div>
 
         <div class="w-screen flex-1 min-h-0 flex flex-row">
@@ -292,6 +314,10 @@
                         <h3 class="text-sm font-semibold mb-2">Mission Summary</h3>
                         <div class="text-xs space-y-1">
                             <p><span class="font-medium">State:</span> <span class="capitalize" x-text="missionState"></span></p>
+                                    <p x-show="controllerStatus !== 'connected'"
+                                       class="text-red-600 font-semibold">
+                                        Mission information may be outdated.
+                                    </p>
                             <p><span class="font-medium">LKP:</span> (<span x-text="form.last_known_position_x || '0'"></span>, <span x-text="form.last_known_position_y || '0'"></span>)</p>
                         </div>
                     </div>
@@ -394,6 +420,14 @@
                         Alpine.data('missionApp', () => ({
                             time: '',
                             missionState: 'idle',
+                            controllerStatus: 'connecting',
+                            controllerMessage: 'Checking controller...',
+                            lastSimTick: null,
+                            lastSimTickAt: null,
+                            lastControllerResponseAt: null,
+                            firstConnectionFailureAt: null,
+                            connectionCheckBusy: false,
+                            connectionTimer: null,
                             panelView: 'config', // 'config' or 'search-areas'
                             searchZones: [],
                             nextZoneId: 1,
@@ -436,6 +470,10 @@
                                 setInterval(() => this.updateTime(), 1000);
                                 this.fetchMissionState();
                                 this.fetchCameraSettings();
+                                this.checkController();
+                                this.connectionTimer = setInterval(
+                                    () => this.checkController(), 500
+                                );
                                 // Poll mission state every 5 seconds
                                 this.pollingInterval = setInterval(() => this.fetchMissionState(), 5000);
                             },
@@ -453,6 +491,111 @@
                                     }
                                 } catch (error) {
                                     console.error('Failed to fetch mission state:', error);
+                                }
+                            },
+
+                            // PBI #61: Detect both HTTP failures and a paused Webots simulation.
+                            async checkController() {
+                                if (this.connectionCheckBusy) return;
+                                this.connectionCheckBusy = true;
+
+                                const requestController = new AbortController();
+                                const timeout = setTimeout(
+                                    () => requestController.abort(), 1500
+                                );
+
+                                try {
+                                    const response = await fetch('/state', {
+                                        signal: requestController.signal,
+                                        cache: 'no-store'
+                                    });
+
+                                    if (!response.ok) {
+                                        throw new Error('Controller request failed');
+                                    }
+
+                                    const data = await response.json();
+
+                                    if (!Number.isSafeInteger(data.sim_tick) ||
+                                        data.sim_tick < 0 ||
+                                        !Array.isArray(data.position) ||
+                                        data.position.length !== 3 ||
+                                        !data.position.every(value =>
+                                            typeof value === 'number' && Number.isFinite(value))) {
+                                        throw new Error('Invalid telemetry response');
+                                    }
+
+                                    const now = performance.now();
+                                    this.lastControllerResponseAt = now;
+                                    this.firstConnectionFailureAt = null;
+
+                                    if (this.lastSimTick === null) {
+                                        this.lastSimTick = data.sim_tick;
+                                        this.lastSimTickAt = now;
+                                        this.controllerStatus = 'connecting';
+                                        this.controllerMessage =
+                                            'Waiting for simulation heartbeat...';
+                                        return;
+                                    }
+
+                                    const tickAdvanced = data.sim_tick !== this.lastSimTick;
+
+                                    if (tickAdvanced) {
+                                        this.lastSimTick = data.sim_tick;
+                                        this.lastSimTickAt = now;
+                                    }
+
+                                    const age = now - this.lastSimTickAt;
+
+                                    if (age >= 3000) {
+                                        this.controllerStatus = 'disconnected';
+                                        this.controllerMessage =
+                                            'Simulation paused or stalled. Checking automatically...';
+                                    } else if (age >= 1000) {
+                                        this.controllerStatus = 'stale';
+                                        this.controllerMessage =
+                                            'No fresh simulation data.';
+                                    } else if (tickAdvanced ||
+                                               this.controllerStatus === 'connected') {
+                                        this.controllerStatus = 'connected';
+                                        this.controllerMessage =
+                                            'Receiving fresh telemetry.';
+                                    } else {
+                                        this.controllerStatus = 'connecting';
+                                        this.controllerMessage =
+                                            'Waiting for simulation heartbeat...';
+                                    }
+                                } catch (error) {
+                                    const now = performance.now();
+
+                                    if (this.firstConnectionFailureAt === null) {
+                                        this.firstConnectionFailureAt = now;
+                                    }
+
+                                    const outage = now - this.firstConnectionFailureAt;
+
+                                    if (outage >= 3000) {
+                                        this.controllerStatus = 'disconnected';
+                                        this.controllerMessage =
+                                            'Controller unavailable. Retrying automatically...';
+                                    } else {
+                                        this.controllerStatus = 'stale';
+                                        this.controllerMessage =
+                                            'Telemetry request failed. Retrying automatically...';
+                                    }
+                                } finally {
+                                    clearTimeout(timeout);
+                                    this.connectionCheckBusy = false;
+                                }
+                            },
+
+                            destroy() {
+                                if (this.connectionTimer !== null) {
+                                    clearInterval(this.connectionTimer);
+                                }
+
+                                if (this.pollingInterval !== null) {
+                                    clearInterval(this.pollingInterval);
                                 }
                             },
 
@@ -746,6 +889,10 @@
             <!-- Right panel -->
             <div class="h-full w-1/5 bg-gray-900 p-3 flex flex-col">
                 <h2 class="text-white font-semibold mb-2">Live Camera</h2>
+                <p x-show="controllerStatus !== 'connected'"
+                   class="mb-2 text-yellow-300 text-xs font-medium">
+                    Camera image may be outdated.
+                </p>
                 <template x-if="cameraStreamEnabled">
                     <img src="/camera/stream" alt="Live drone camera feed"
                         class="w-full aspect-video object-contain bg-black rounded"
