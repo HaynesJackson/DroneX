@@ -217,5 +217,9 @@ def snapshot():
     return Response(jpg, mimetype="image/jpeg")
 
 
+from mission_start import install_start
+install_start(app, get_robot)
+
+
 def run_server():
     app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
