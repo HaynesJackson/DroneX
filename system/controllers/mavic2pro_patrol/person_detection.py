@@ -39,6 +39,7 @@ class PersonDetector:
         self._latest_jpeg = None  
         self._stream_fps = self.DEFAULT_STREAM_FPS 
         self._stream_enabled = self.DEFAULT_STREAM_ENABLED 
+        self._inference_frame = None
 
         print("Loading RF-DETR model...", flush=True)
         self.model = RFDETRLarge(pretrain_weights=str(weights), num_classes=1)
@@ -77,20 +78,46 @@ class PersonDetector:
     def update(self, now):
         """Call once per tick with the current sim time."""
         # Finished Inference is read on the main thread
+        # Finished inference is read on the main thread
         if self.future is not None and self.future.done():
             try:
                 results = self.future.result()
 
-                # Share detection status with DroneState
                 self.state.person_detected = len(results) > 0
 
                 if self.state.person_detected:
                     print(f"Person detected: {len(results)}")
 
+                    # Only create a new pending detection if one isn't
+                    # already waiting for operator confirmation.
+                    if not self.state.detection_pending:
+                        snapshot = self.create_detection_snapshot(
+                            self._inference_frame,
+                            results
+                        )
+
+                        if snapshot is not None:
+                            self.state.detection_jpg = snapshot
+                            self.state.detection_pending = True
+
+                            # Record the drone's position when detection occurred.
+                            self.state.detection_location = list(self.state.position)
+
+                            if results.confidence is not None:
+                                self.state.detection_confidence = float(
+                                    max(results.confidence)
+                                )
+
+                elif not self.state.detection_pending:
+                    self.state.detection_jpg = None
+                    self.state.detection_confidence = None
+
             except Exception as error:
                 print(f"Error during detection: {error}")
+
             finally:
                 self.future = None
+                self._inference_frame = None
 
         # Camera access stays on Webots' main thread. Publish a throttled
         # preview independently of inference, which remains on its worker.
@@ -123,5 +150,44 @@ class PersonDetector:
         # latest sampled image and does not hold up publishing camera frames.
         if detection_due:
             if needs_detection_frame and image is not None:
-                self.future = self.executor.submit(self.detect, image)
+                self._inference_frame = image.copy()
+                self.future = self.executor.submit(self.detect, image)  
             self.last_capture = now
+    def create_detection_snapshot(self, frame, results):
+        """Draw detection bounding boxes and encode the snapshot as JPEG."""
+        annotated = frame.copy()
+
+        for i, box in enumerate(results.xyxy):
+            x1, y1, x2, y2 = map(int, box)
+
+            cv2.rectangle(
+                annotated,
+                (x1, y1),
+                (x2, y2),
+                (0, 255, 0),
+                2
+            )
+
+            confidence = (
+                float(results.confidence[i])
+                if results.confidence is not None
+                else 0.0
+            )
+
+            cv2.putText(
+                annotated,
+                f"Person: {confidence:.2f}",
+                (x1, max(y1 - 10, 20)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 0),
+                2
+            )
+
+        encoded, jpeg = cv2.imencode(
+            ".jpg",
+            annotated,
+            [cv2.IMWRITE_JPEG_QUALITY, self.JPEG_QUALITY]
+        )
+
+        return jpeg.tobytes() if encoded else None

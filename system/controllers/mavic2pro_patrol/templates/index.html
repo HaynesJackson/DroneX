@@ -1,4 +1,5 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
 
 <head>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
@@ -8,11 +9,26 @@
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="{{ url_for('static', filename='pbi67-start.js') }}"></script>
     <title>DroneX Control Interface</title>
 </head>
 
 <body class="h-screen flex flex-col">
-    <div class="flex-1 flex flex-col min-h-0" x-data="missionApp">
+
+<div class="flex-1 flex flex-col min-h-0" x-data="missionApp">
+    <section class="p-2 border-b flex gap-3 items-center" aria-live="polite">
+        <button type="button" data-testid="pbi67-start"
+            @click="window.DroneXStart.start($data)"
+            x-effect="window.DroneXStart.observe(missionState)"
+            :disabled="missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending"
+            class="px-3 py-2 bg-green-700 text-white rounded disabled:opacity-50">Start Mission</button>
+        <button type="button"
+            @click="window.DroneXStart.check($data)"
+            class="px-3 py-2 border rounded">Check mission status</button>
+        <span data-testid="pbi67-message"
+            x-text="$store.pbi67Start.message"></span>
+    </section>
+
         <!-- Top nav bar -->
         <div class="h-16 shrink-0 bg-red-500 p-0 m-0 flex gap-16 items-center">
             <div class="p-4">
@@ -30,7 +46,46 @@
                 </template>
             </div>
 
-            <div class="ml-auto p-4 mr-16 text-white font-mono" x-text="time"></div>
+        <!-- Existing Drone Controls (kept in the original header location) -->
+        <div x-data="{
+            droneURL: 'http://127.0.0.1:5000',
+            x: '',
+            y: '',
+            message: '',
+            error: false,
+
+            async searchArea() {
+                const x = Number(this.x);
+                const y = Number(this.y);
+                if (this.x === '' || this.y === '' || !Number.isFinite(x) || !Number.isFinite(y)) {
+                    this.error = true;
+                    this.message = 'Enter numeric X and Y coordinates.';
+                    return;
+                }
+                try {
+                    const resp = await fetch(this.droneURL + '/command', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ type: 'transit', params: { coords: [x, y] } })
+                    });
+                    const result = await resp.json().catch(() => ({}));
+                    if (!resp.ok) {
+                        this.error = true;
+                        this.message = 'Rejected: ' + (result.error || `HTTP ${resp.status}`);
+                        return;
+                    }
+                    this.error = false;
+                    this.message = `Sent drone to (${x}, ${y}). Command ID: ${result.command_id}.`;
+                } catch (e) {
+                    this.error = true;
+                    this.message = 'Could not contact drone controller.';
+                }
+            }
+        }">
+        </div>
+
+        <!-- Clock from main -->
+        <div class="ml-auto p-4 mr-16 text-white font-mono" x-text="time"></div>
         </div>
 
         <!-- PBI #61: Connection and telemetry freshness -->
@@ -384,12 +439,19 @@
 
                     <!-- Action Buttons -->
                     <div class="space-y-2">
-                        <button @click="startSearch()"
-                            :disabled="searchZones.length === 0 || missionState === 'searching'"
-                            :class="searchZones.length === 0 || missionState === 'searching' ? 'bg-gray-400' : 'bg-green-500 hover:bg-green-600'"
-                            class="w-full py-2 text-white font-semibold rounded transition-colors">
+                        <button type="button" data-testid="pbi67-start-search" @click="startSearch()"
+                            :disabled="searchZones.length === 0 || missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending"
+                            :class="searchZones.length === 0 || missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending ? 'bg-gray-400' : 'bg-green-500 hover:bg-green-600'"
+                            class="w-full py-2 text-white font-semibold rounded transition-colors disabled:cursor-not-allowed">
                             Start Search
                         </button>
+                        <p x-show="missionState !== 'ready' && missionState !== 'searching'"
+                            class="text-xs text-red-600">
+                            Mission must be ready before starting.
+                        </p>
+                        <p x-show="$store.pbi67Start.message"
+                            class="text-xs text-gray-700"
+                            x-text="$store.pbi67Start.message"></p>
                         <button @click="panelView = 'config'"
                             class="w-full py-2 bg-gray-200 text-gray-700 font-semibold rounded hover:bg-gray-300 transition-colors">
                             Back to Config
@@ -414,10 +476,12 @@
                         <button>Load Zones</button>
                     </div>
                 </div>
-                <script>
-                    document.addEventListener('alpine:init', () => {
-                        // Mission App Component
-                        Alpine.data('missionApp', () => ({
+        <!-- Existing Drone Telemetry -->
+        <script>
+            document.addEventListener('alpine:init', () => {
+                // Mission App Component. The markup remains in its original panels;
+                // only the component registration is placed after that markup.
+                Alpine.data('missionApp', () => ({
                             time: '',
                             missionState: 'idle',
                             controllerStatus: 'connecting',
@@ -673,14 +737,11 @@
                             },
 
                             async startSearch() {
-                                // TODO: POST search zones to backend and start the search
-                                console.log('Starting search with zones:', this.searchZones);
-                                // For now, just update local state
-                                this.searchZones.forEach(zone => {
-                                    if (zone.status === 'queued') {
-                                        zone.status = 'queued'; // Will be updated by backend
-                                    }
-                                });
+                                if (this.searchZones.length === 0) {
+                                    return false;
+                                }
+
+                                return await window.DroneXStart.start(this);
                             },
 
                             buildPayload() {
@@ -875,11 +936,11 @@
 
                                 // Create a layer group for dynamic markers
                                 markerLayer = L.layerGroup().addTo(map);
-                                L.marker([37.83296235359295, -119.49099766513568]).addTo(markerLayer);
+                                L.marker([37.835780, -119.490523]).addTo(markerLayer);
                             },
 
                             resetView() {
-                                map.setView([37.83296235359295, -119.49099766513568], 18);
+                                map.setView([37.835780, -119.490523], 18);
                             }
                             };
                         });
@@ -887,7 +948,7 @@
                 </script>
             </div>
             <!-- Right panel -->
-            <div class="h-full w-1/5 bg-gray-900 p-3 flex flex-col">
+            <div class="h-full w-1/5 bg-gray-900 p-3 flex flex-col overflow-y-auto">
                 <h2 class="text-white font-semibold mb-2">Live Camera</h2>
                 <p x-show="controllerStatus !== 'connected'"
                    class="mb-2 text-yellow-300 text-xs font-medium">
@@ -918,6 +979,69 @@
                         <span>Enable live feed</span>
                     </label>
                     <p class="text-xs text-red-300 mt-1" x-show="cameraSettingsError" x-text="cameraSettingsError"></p>
+                </div>
+                <div x-data="{
+                    data: null,
+                    droneURL: 'http://127.0.0.1:5000',
+                    timer: null,
+                    dismissedId: null,
+                    async fetchData() {
+                        try {
+                            const resp = await fetch(this.droneURL + '/state');
+                            this.data = await resp.json();
+                        } catch (error) {
+                            console.error('Fetch error:', error);
+                        }
+                    },
+                    async sendCommand(type) {
+                        try {
+                            const resp = await fetch(this.droneURL + '/command', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ type: type, params: {} })
+                            });
+                            const result = await resp.json().catch(() => ({}));
+                            if (!resp.ok) alert(result.error || `HTTP ${resp.status}`);
+                        } catch (e) {
+                            alert('Could not contact drone controller.');
+                        }
+                    },
+                    init() {
+                        this.fetchData();
+                        this.timer = setInterval(() => this.fetchData(), 500);
+                    },
+                    destroy() { clearInterval(this.timer); }
+                }" class="mt-4 space-y-3">
+
+                <template x-if="data && data.detection_pending">
+                    <div class="p-3 bg-gray-800 border-2 border-red-500 rounded text-white">
+                        <h3 class="font-semibold text-red-300 mb-2">Possible person detected</h3>
+                        <img :src="droneURL + '/detection/snapshot?id=' + data.detection_id"
+                            alt="Detection snapshot" class="w-full rounded bg-black">
+                        <p class="text-sm mt-2">Confidence:
+                            <span x-text="data.detection_confidence != null ? (data.detection_confidence * 100).toFixed(0) + '%' : 'n/a'"></span>
+                        </p>
+                        <div class="flex gap-2 mt-3">
+                            <button @click="sendCommand('confirm_detection')"
+                                    class="flex-1 py-1 bg-green-500 hover:bg-green-600 rounded font-semibold">Confirm</button>
+                            <button @click="sendCommand('reject_detection')"
+                                    class="flex-1 py-1 bg-red-500 hover:bg-red-600 rounded font-semibold">Reject</button>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="data && data.mission_state === 'found' && data.detection_id !== dismissedId">
+                    <div class="p-3 bg-gray-800 border-2 border-green-500 rounded text-white">
+                        <h3 class="font-semibold text-green-300 mb-2">Found!</h3>
+                        <img :src="droneURL + '/detection/snapshot?id=' + data.detection_id"
+                            alt="Detection snapshot" class="w-full rounded bg-black">
+                        <p class="text-sm mt-2">Coordinates:
+                            <span x-text="data.detection_location ? data.detection_location.map(v => Number(v).toFixed(1)).join(', ') : ''"></span>
+                        </p>
+                        <button @click="dismissedId = data.detection_id"
+                                class="mt-2 w-full py-1 bg-gray-600 hover:bg-gray-500 rounded">Close</button>
+                    </div>
+                </template>
                 </div>
             </div>
         </div>

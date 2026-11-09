@@ -25,6 +25,7 @@ class DroneState:
 
         # What it is doing
         self.mission_state = MissionState.IDLE
+        self.mission = None
         self.current_task = None
         self.task_stack = []
         self.destination = None
@@ -33,6 +34,10 @@ class DroneState:
         # What it has sensed
         self.obstacle_ahead = False
         self.person_detected = False
+        self.detection_jpg = None
+        self.detection_id = 0
+        self.detection_pending = False
+        self.detection_location = None
 
         # Bumped each time a command is accepted, so the UI can confirm
         self.last_command_id = 0
@@ -53,4 +58,7 @@ class DroneState:
             "obstacle_ahead": self.obstacle_ahead,
             "person_detected": self.person_detected,
             "last_command_id": self.last_command_id,
+            "detection_id" : self.detection_id,
+            "detection_location": self.detection_location,
+            "detection_pending": self.detection_pending,
         }
