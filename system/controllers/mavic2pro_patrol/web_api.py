@@ -9,7 +9,7 @@ from drone import Mavic
 from drone_state import MissionState
 from search_area import make_search_area
 from coverage_grid import CoverageGrid
-from commands import COMMAND_HANDLERS
+from commands import COMMANDS
 
 # Flask
 app = Flask(__name__)
@@ -27,46 +27,31 @@ def init(robot_instance):
     robot = robot_instance
 
 
-def _is_number(value):
-    # bool is a subclass of int in Python, so exclude it explicitly
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
 def validate_command(command):
     """Check a command body before it reaches the controller.
     Returns an error message string, or None if the command is valid."""
     if not isinstance(command, dict):
         return "body must be a JSON object"
 
-    command_type = command.get("type")
-    if command_type not in COMMAND_HANDLERS:
+    if "type" not in command:
+        return "missing required field 'type'"
+
+    command_type = command["type"]
+    if not isinstance(command_type, str):
+        return "type must be a string naming a known command type"
+
+    definition = COMMANDS.get(command_type)
+    if definition is None:
         return f"unknown command type: {command_type!r}"
 
-    params = command.get("params")
+    if "params" not in command:
+        return "missing required field 'params'"
+
+    params = command["params"]
     if not isinstance(params, dict):
         return "params must be an object"
 
-    if command_type == "transit":
-        coords = params.get("coords")
-        if (not isinstance(coords, (list, tuple)) or len(coords) != 2
-                or not all(_is_number(c) for c in coords)):
-            return "transit needs params.coords = [x, y]"
-
-    elif command_type == "mission_config":
-        mission_id = params.get("mission_id")
-        location = params.get("last_known_location")
-        radius = params.get("search_radius")
-        if not isinstance(mission_id, str) or not mission_id.strip():
-            return "mission_config needs a non-empty mission_id"
-        if (not isinstance(location, dict)
-                or not _is_number(location.get("x"))
-                or not _is_number(location.get("y"))):
-            return "mission_config needs last_known_location with numeric x and y"
-        if not _is_number(radius) or radius <= 0:
-            return "mission_config needs search_radius greater than 0"
-
-    # confirm_detection and reject_detection take no params beyond the object itself
-    return None
+    return definition.validate_params(params)
 
 
 # serving webUI control plane handler
@@ -195,9 +180,6 @@ def post_mission():
     return jsonify({"status": "accepted", "mission_state": robot.state.mission_state.value})
 
 
-    drone.pending_command = command
-    drone.state.last_command_id += 1
-    return jsonify({"status": "accepted", "command_id": drone.state.last_command_id})
 @app.route("/search_area", methods=["GET"])
 def get_search_area():
     """Send the search area to the UI."""

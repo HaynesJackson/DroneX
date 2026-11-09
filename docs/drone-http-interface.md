@@ -18,6 +18,9 @@ Returns current drone state.
   "reached_location": false,
   "obstacle_ahead": false,
   "person_detected": false,
+  "detection_id": 0,
+  "detection_location": null,
+  "detection_pending": false,
   "last_command_id": 0
 }
 ```
@@ -149,7 +152,18 @@ If the mission has already started (409):
 
 ### POST /command
 
-Sends a command to the drone. Body:
+Sends a command to the drone. The body must be a JSON object with a known
+string `type` and an object-valued `params` field. Command types and parameters
+are defined together in `system/controllers/mavic2pro_patrol/commands.py`:
+
+- `transit`: `params.coords` must be an array of exactly two finite numbers.
+- `mission_config`: `params.mission_id` must be a non-empty string,
+  `params.last_known_location` must contain finite numeric `x` and `y`, and
+  `params.search_radius` must be greater than zero.
+- `confirm_detection` and `reject_detection`: no command-specific parameters
+  are required. Either is accepted only while a detection is pending.
+
+Example request:
 
 ```
 {"type": "transit", "params": {"coords": [10, 5]}}
@@ -161,5 +175,15 @@ Returns:
 {"status": "accepted", "command_id": 1}
 ```
 
-`command_id` increments on each accepted command. Poll `/state` and
-wait for `last_command_id` to match to confirm the drone picked it up.
+`command_id` means the command was accepted by the HTTP interface. It increments
+only for accepted commands; a rejected request does not change the pending
+command or `last_command_id`. The ID does not indicate that the controller has
+started or completed the command. `/state.last_command_id` reports the latest
+accepted command ID.
+
+Invalid JSON, a non-object body, unknown or missing type, missing or
+non-object `params`, or invalid command-specific parameters return HTTP 400:
+
+```
+{"status": "rejected", "error": "transit params.coords must be an array of exactly two finite numbers"}
+```
