@@ -7,6 +7,8 @@ from flask import Flask, Response, jsonify, request, render_template
 from flask_cors import CORS
 from drone import Mavic
 from drone_state import MissionState
+from search_area import make_search_area
+from coverage_grid import CoverageGrid
 
 # Flask
 app = Flask(__name__)
@@ -130,9 +132,27 @@ def post_mission():
         return jsonify({"status": "rejected", "errors": errors}), 400
 
     robot.state.mission_state = MissionState.READY
+
+    # make the search area from the mission info (#100)
+    area = make_search_area(robot.mission.to_dict())
+    robot.search_area = area
+
+    # make a new coverage grid that covers the search area
+    robot.coverage = CoverageGrid(area["x_min"], area["y_min"], area["width"], area["height"], cell_size=2)
+    
     return jsonify({"status": "accepted", "mission_state": robot.state.mission_state.value})
 
 
+@app.route("/search_area", methods=["GET"])
+def get_search_area():
+    """Send the search area to the UI."""
+    robot = get_robot()
+
+    # if no mission yet, there is no search area
+    if robot.search_area is None:
+        return jsonify({"status": "no mission yet"})
+
+    return jsonify(robot.search_area)
 
 
 def run_server():
