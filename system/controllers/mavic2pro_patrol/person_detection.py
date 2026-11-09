@@ -19,11 +19,12 @@ class PersonDetector:
     MAX_STREAM_FPS = 30     # maximum allowed frames per second for the stream
     DEFAULT_STREAM_FPS = 5  # default frames per second for the stream
     DEFAULT_STREAM_ENABLED = True  # default stream enabled state
-    THRESHOLD = 0.5         # minimum confidence to count as a person
+    THRESHOLD = 0.8         # minimum confidence to count as a person
     JPEG_QUALITY = 70       # quality of the JPEG encoding for the stream
 
     def __init__(self, camera, state):
         self.camera = camera
+        self._detection_frame = None
         self.state = state
 
         # Load local model weights and config
@@ -49,6 +50,46 @@ class PersonDetector:
         # Run RF-DETR detection on the frame
         rgb_image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         return self.model.predict(rgb_image, threshold=self.THRESHOLD)
+
+    
+    def _save_detection_screenshot(self, results, frame, now):
+        if frame is None:
+            return
+
+        annotated = frame.copy()
+
+        for box, confidence in zip(results.xyxy, results.confidence):
+            x1, y1, x2, y2 = map(int, box)
+
+            # Green bounding box
+            cv2.rectangle(
+                annotated,
+                (x1, y1),
+                (x2, y2),
+                (0, 255, 0),
+                2
+            )
+
+            # Confidence score
+            label = f"Person {confidence * 100:.1f}%"
+
+            cv2.putText(
+                annotated,
+                label,
+                (x1, max(y1 - 10, 15)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 0),
+                2
+            )
+
+        filename = self.detection_folder / f"detection_{int(now * 1000):010d}.jpg"
+
+        if cv2.imwrite(str(filename), annotated):
+            print(f"Screenshot saved: {filename}")
+        else:
+            print(f"Failed to save screenshot: {filename}")
+
 
     def latest_jpeg(self):
         """Return the most recently published camera frame, if available."""
@@ -87,10 +128,14 @@ class PersonDetector:
                 if self.state.person_detected:
                     print(f"Person detected: {len(results)}")
 
+                    # Save screenshot with bounding boxes and confidence
+                    # self._save_detection_screenshot(results, self._detection_frame, now)
+
             except Exception as error:
                 print(f"Error during detection: {error}")
             finally:
                 self.future = None
+                self._detection_frame = None
 
         # Camera access stays on Webots' main thread. Publish a throttled
         # preview independently of inference, which remains on its worker.
@@ -123,5 +168,6 @@ class PersonDetector:
         # latest sampled image and does not hold up publishing camera frames.
         if detection_due:
             if needs_detection_frame and image is not None:
+                self._detection_frame = image.copy()
                 self.future = self.executor.submit(self.detect, image)
             self.last_capture = now
