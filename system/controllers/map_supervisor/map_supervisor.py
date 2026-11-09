@@ -1,5 +1,5 @@
 from controller import Supervisor
-from shapely.geometry import Point, Polygon  
+from shapely.geometry import Point, Polygon, LineString, box
 
 supervisor = Supervisor()
 timestep = int(supervisor.getBasicTimeStep())
@@ -127,7 +127,39 @@ for outline in water_outlines:
                 labels[row][col] = WATER
 
 
+def find_trail_line():
+    """Return the trail's center path as a list of [x, y] points in world meters."""
+    trail = supervisor.getFromDef("May_Lake_Trail")
+    if trail is None:
+        raise RuntimeError("map_supervisor: no node with DEF May_Lake_Trail")
 
+    face_set = trail.getField("geometry").getSFNode()        # geometry 
+    coord_node = face_set.getField("coord").getSFNode()      # coordinate
+    point_field = coord_node.getField("point")               # point list for the shape of the path
+
+    center_path = [] # Stores a center path placed at the midpoint of left and right bounds
+    
+    # Calculates the midpoint path
+    for j in range(0, point_field.getCount(), 2):
+        left = point_field.getMFVec3f(j)
+        right = point_field.getMFVec3f(j + 1)
+        middle_x = (left[0] + right[0]) / 2   # midpoint of x
+        middle_y = (left[1] + right[1]) / 2   # midpoint of y
+        center_path.append([middle_x, middle_y])
+    return center_path
+
+
+# Mark cells the trail passes through. 
+trail_line = LineString(find_trail_line()) # Construct a line, similar to Polygon constructor
+half = CELL_SIZE / 2
+
+# For each cell, build a box around the center and check if trail exist in the box
+for row in range(num_rows):
+    for col in range(num_cols):
+        x, y = cell_center(row, col)
+        cell_square = box(x - half, y - half, x + half, y + half)  # the whole 10 m box
+        if trail_line.intersects(cell_square):
+            labels[row][col] = TRAIL
 
 
 forest_count = 0
@@ -139,6 +171,11 @@ water_count = 0
 for one_row in labels:
     water_count += one_row.count(WATER)
 print("Water boxes:", water_count)
+
+trail_count = 0
+for one_row in labels:
+    trail_count += one_row.count(TRAIL)
+print("Trail boxes:", trail_count)
 
 
 
