@@ -2,16 +2,6 @@
 
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/Floor.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/SandyGround.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/road/protos/Road.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Pavement.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/buildings/protos/Windmill.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/buildings/protos/SmallManor.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/manhole/protos/SquareManhole.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/containers/protos/CardboardBox.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/vehicles/protos/tesla/TeslaModel3Simple.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/trees/protos/Pine.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/trees/protos/Forest.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/dji/mavic/protos/Mavic2Pro.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/humans/pedestrian/protos/Pedestrian.proto"
@@ -29,8 +19,8 @@ WorldInfo {
   }
 }
 Viewpoint {
-  orientation -0.03636230340308445 -0.0034475813245480776 0.9993327259097606 2.8916439679013544
-  position 2.736230992662591 -0.7654898300767708 0.7090363665505015
+  orientation 0.14439956627841072 0.05857288668791579 -0.987784380420976 2.4865869141358417
+  position 3.319906126362687 6.492557651892782 45.444707441828044
   near 0.2
   follow "Mavic 2 PRO"
   followSmoothness 0.2
@@ -40,14 +30,8 @@ TexturedBackground {
 }
 TexturedBackgroundLight {
 }
-Floor {
-  size 400 400
-  tileSize 6 6
-  appearance SandyGround {
-  }
-}
 DEF MISSING_PERSON Pedestrian {
-  translation 0 1.76 1.27
+  translation -3.36 1.76 43.81
   name "Missing-person"
   controllerArgs [
     "--trajectory=-5.5 5.3, -6.4 7.4, -8.5 8.3, -10.6 7.4, -11.5 5.3, -10.6 3.2, -8.5 2.3, -6.4 3.2"
@@ -67,112 +51,8 @@ DEF MISSING_PERSON Pedestrian {
   leftHandAngle -0.061818181818181765
   headAngle 0.1472727272727273
 }
-Road {
-  translation -43.8 9.2 0.01
-  rotation 0 0 1 -0.3926996938995747
-  width 3
-  numberOfLanes 1
-  rightBorder FALSE
-  leftBorder FALSE
-  wayPoints [
-    0 0 0
-    100 0 0
-    200 200 0
-  ]
-  splineSubdivision 8
-  appearance Pavement {
-    type "black stone"
-  }
-}
-Windmill {
-  translation -43.8656 -19.8433 0
-  rotation -7.19228e-09 2.6842e-08 1 0.523601
-}
-Windmill {
-  translation -44.258 -27.3356 0
-  rotation -7.19228e-09 2.6842e-08 1 0.523601
-  name "windmill(1)"
-}
-Windmill {
-  translation -46.2448 30.573 0
-  rotation -7.19228e-09 2.6842e-08 1 0.523601
-  name "windmill(2)"
-}
-Windmill {
-  translation -38.75 23.4 0
-  name "windmill(3)"
-}
-SmallManor {
-  translation -50.35 11.25 0
-  rotation 0 0 -1 0.392394
-}
-SquareManhole {
-  translation 0 0 -0.03
-}
-CardboardBox {
-  translation -0.730157 -1.22891 0.3
-  rotation 0 0 1 -1.8325953071795862
-}
-TeslaModel3Simple {
-  translation -41.5139 4.34169 0.31
-  rotation 0 0 1 -0.2618053071795865
-}
-Pine {
-  translation -14.0083 -14.4828 0
-  rotation 0 0 1 2.61799
-}
-Pine {
-  translation -19.6195 -24.3783 0
-  rotation 0 0 1 2.87979
-  name "pine tree(1)"
-}
-Pine {
-  translation -22.0129 6.20205 0
-  name "pine tree(3)"
-}
-Pine {
-  translation -10.6926 -25.1339 0
-  name "pine tree(4)"
-}
-Pine {
-  translation -14.3441 14.5621 0
-  name "pine tree(5)"
-}
-Pine {
-  translation -26.6328 -7.1707 0
-  name "pine tree(6)"
-}
-Pine {
-  translation -9.37029 14.0209 0
-  rotation 0 0 1 -2.6179953071795863
-  name "pine tree(2)"
-}
-Forest {
-  translation 0 0 -0.01
-  shape [
-    200 200
-    200 0
-    50 0
-    50 50
-    -50 50
-    -50 -50
-    50 -50
-    50 0
-    200 0
-    200 -200
-    -200 -200
-    -200 200
-  ]
-  density 0.01
-  type "cherry tree"
-  randomSeed 1
-  maxHeight 12
-  minHeight 6
-  maxRadius 6
-  minRadius 3
-}
 Mavic2Pro {
-  translation 0 0 0.1
+  translation 4.61582e-06 2.46 43.37
   rotation 0 0 1 3.141590777218456
   controller "mavic2pro_patrol"
   bodySlot [
@@ -199,4 +79,127 @@ Robot {
   name "person_supervisor"
   controller "person_supervisor"
   supervisor TRUE
+}
+DEF FLOOR Solid {
+  translation -220.2 -206.46 0
+  children [
+    DEF FLOOR_SHAPE Shape {
+      appearance PBRAppearance {
+        baseColorMap ImageTexture {
+          url [
+            "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/default/worlds/textures/grass.jpg"
+          ]
+        }
+        roughness 1
+        metalness 0
+        textureTransform TextureTransform {
+          scale 440.39 440.39
+        }
+      }
+      geometry ElevationGrid {
+        height [
+          0, 1.476, 4.999, 6.519, 12.174, 22.131, 28.205, 31.201, 26.944, 28.844, 29.407, 29.83, 30.939, 29.788, 24.283, 19.336, 0.997, 2.226, 4.825, 6.475, 13.826, 22.205, 28.433, 33.211, 27.753, 30.756, 29.54, 28.801, 30.482, 30.789, 28.014, 21.506, 2.317, 4.561, 6.883, 10.267, 17.047, 23.88, 27.354, 35.411, 29.449, 31.48, 31.11, 29.345, 28.997, 31.384, 27.688, 23.374, 5.188, 8.075, 11.885, 15.035, 17.98, 24.952, 30.762, 34.964, 38.409, 39.539, 38.118, 33.256, 29.262, 30.676, 29.179, 23.905, 6.488, 9.912, 14.206, 18.188, 20.837, 26.36, 32.208, 37.688, 44.741, 47.904, 49.142, 45.871, 36.717, 29.834, 27.824, 23.767, 8.574, 12.032, 15.339, 19.599, 23.901, 27.949, 33.429, 39.184, 45.278, 52.275, 52.83, 50.596, 42.935, 32.925, 26.761, 23.7, 9.637, 14.031, 17.662, 22.422, 25.298, 29.542, 34.584, 40.072, 46.019, 53.592, 54.886, 51.129, 44.741, 35.939, 29.59, 23.449, 12.442, 15.092, 18.548, 24.559, 28.186, 30.419, 35.039, 40.503, 45.71, 53.19, 55.854, 51.508, 48.477, 38.985, 32.25, 23.691, 15.223, 16.188, 19.468, 25.527, 30.508, 34.116, 34.724, 40.186, 45.505, 52.159, 55.693, 52.071, 47.845, 39.252, 32.226, 30.855, 18.781, 19.959, 22.571, 27.241, 33.315, 36.246, 37.771, 39.976, 45.556, 51.675, 55.083, 51.853, 48.329, 41.332, 30.984, 33.38, 21.36, 24.105, 26.088, 28.845, 35.858, 38.926, 40.766, 41.361, 46.263, 52.385, 55.106, 52.132, 49.622, 40.979, 31.807, 34.951, 24.512, 27.233, 28.746, 30.892, 37.93, 41.485, 42.592, 44.314, 47.512, 53.065, 55.694, 52.882, 50.571, 43.407, 34.685, 38.073, 27.782, 30.7, 31.45, 33.074, 39.615, 43.353, 44.64, 45.919, 48.678, 53.709, 56.587, 53.826, 51.529, 45.154, 36.187, 38.71, 30.524, 32.553, 33.28, 34.777, 40.569, 45.357, 46.442, 47.186, 49.697, 54.763, 57.834, 55.531, 52.582, 46.665, 41.985, 44.668, 33.789, 33.932, 34.603, 36.513, 42.008, 47.616, 48.187, 48.522, 49.773, 55.106, 59.24, 57.672, 54.505, 49.82, 43.701, 45.891
+        ]
+        xDimension 16
+        xSpacing 29.359398504226313
+        yDimension 15
+        ySpacing 29.494185625675268
+      }
+    }
+  ]
+  boundingObject USE FLOOR_SHAPE
+}
+DEF May_Lake_Trail Shape {
+  appearance PBRAppearance {
+    baseColor 0.55 0.45 0.33
+    roughness 1
+    metalness 0
+  }
+  geometry IndexedFaceSet {
+    coord Coordinate {
+      point [
+        -0.97 -206.44 29.31, 0.53 -206.48 29.1, -0.69 -195.95 29.78, 0.81 -195.99 29.54, -0.31 -181.88 30.4, 1.18 -181.98 30.13, 0.71 -172.09 30.77, 2.2 -172.25 30.48, 1.73 -162.33 31.21, 3.22 -162.49 30.91, 2.73 -152.69 31.64, 4.25 -152.61 31.34, 0.08 -139.68 33.65, 1.55 -139.38 33.52, -2.59 -126.56 35.49, -1.12 -126.26 35.56, -5.28 -113.38 36.77, -3.79 -113.2 37, -5.86 -98.86 38.57, -4.36 -98.8 38.87, -6.44 -84.41 39.94, -4.95 -84.35 40.29, -7.02 -69.95 40.41, -5.53 -69.89 40.74, -7.61 -55.42 40.85, -6.1 -55.52 41.16, -5.74 -44.95 41.54, -4.26 -45.21 41.84, -3.91 -34.66 42.21, -2.39 -34.72 42.52, -5.12 -23.24 42.15, -3.63 -23.08 42.44, -6.37 -11.51 41.99, -4.84 -11.76 42.28, -1.67 -1.28 42.91, -0.31 -1.91 43.15, 2.94 8.75 43.65, 4.3 8.13 43.9, 7.55 18.79 44.4, 8.92 18.17 44.65, 12.13 28.75 45.15, 13.57 28.28 45.41, 14.72 41.4 45.64, 16.19 41.1 45.96, 17.32 54.07 46.21, 18.81 53.89 46.52, 17.8 67.99 46.52, 19.3 67.94 46.83, 18.28 81.98 46.96, 19.78 81.92 47.27, 18.76 95.96 47.51, 20.26 95.91 47.81, 19.25 109.95 48.16, 20.75 109.9 48.45, 19.73 124.03 48.79, 21.22 123.79 49.06, 23.62 137.2 49.96, 25.06 136.78 50.2, 27.48 150.29 51.07, 28.91 149.84 51.3, 31.59 162.74 52.21, 33.02 162.27 52.44, 35.7 175.17 53.36, 37.13 174.7 53.59, 39.86 187.74 54.25, 41.19 187.01 54.48, 47.45 196.99 55.54, 48.61 196.03 55.67, 54.95 206.12 56.73, 56.11 205.17 56.87, 55.62 206.94 56.84, 56.78 205.98 56.99
+      ]
+    }
+    coordIndex [
+      0, 1, 3, 2, -1, 2, 3, 5, 4, -1, 4, 5, 7, 6, -1, 6, 7, 9, 8, -1, 8, 9, 11, 10, -1, 10, 11, 13, 12, -1, 12, 13, 15, 14, -1, 14, 15, 17, 16, -1, 16, 17, 19, 18, -1, 18, 19, 21, 20, -1, 20, 21, 23, 22, -1, 22, 23, 25, 24, -1, 24, 25, 27, 26, -1, 26, 27, 29, 28, -1, 28, 29, 31, 30, -1, 30, 31, 33, 32, -1, 32, 33, 35, 34, -1, 34, 35, 37, 36, -1, 36, 37, 39, 38, -1, 38, 39, 41, 40, -1, 40, 41, 43, 42, -1, 42, 43, 45, 44, -1, 44, 45, 47, 46, -1, 46, 47, 49, 48, -1, 48, 49, 51, 50, -1, 50, 51, 53, 52, -1, 52, 53, 55, 54, -1, 54, 55, 57, 56, -1, 56, 57, 59, 58, -1, 58, 59, 61, 60, -1, 60, 61, 63, 62, -1, 62, 63, 65, 64, -1, 64, 65, 67, 66, -1, 66, 67, 69, 68, -1, 68, 69, 71, 70, -1
+    ]
+    creaseAngle 0.5
+  }
+  castShadows FALSE
+}
+DEF water Pose {
+  translation 119.566415 -134.824969 0
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.3 0.5 0.8
+        roughness 1
+        metalness 0
+      }
+      geometry IndexedFaceSet {
+        coord Coordinate {
+          point [
+            0 0 29.42
+            -9.03 -1.65 29.42
+            -11.77 1.72 29.42
+            -10.14 9.68 29.42
+            -4.33 15.17 29.42
+            7.15 20.04 29.42
+            10.94 20.41 29.42
+            12.73 17.06 29.42
+            6.79 6.4 29.42
+            0 0 29.42
+          ]
+        }
+        ccw FALSE
+        coordIndex [
+          0, 1, 2, 3, 4, 5, 6, 7, 8, 9
+          -1
+        ]
+      }
+      castShadows FALSE
+    }
+  ]
+}
+DEF water Pose {
+  translation 91.837244 -199.962634 0
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.3 0.5 0.8
+        roughness 1
+        metalness 0
+      }
+      geometry IndexedFaceSet {
+        coord Coordinate {
+          point [
+            0 0 29
+            4.03 9.31 29
+            7.24 23.34 29
+            6.41 27.59 29
+            0.42 33.4 29
+            -12.9 30 29
+            -15.97 21.14 29
+            -14.51 5.1 29
+            -8.51 -0.24 29
+            0 0 29
+          ]
+        }
+        coordIndex [
+          0, 1, 2, 3, 4, 5, 6, 7, 8, 9
+          -1
+        ]
+      }
+      castShadows FALSE
+    }
+  ]
+}
+Forest {
+  treesFiles [
+    "forest/17448187.forest"
+  ]
+  shape [
+    -220.2 206.46, -220.2 -206.46, 109.83 -206.46, 119.77 -138.53, 122.69 -106.46, 122.11 -84.83, 123.43 -63.15, 119.38 -52.91, 113.43 -42.71, 104.76 -36.36, 93.38 -34.79, 82.12 -37.91, 75.81 -49.37, 74.23 -60.7, 69.78 -71.18, 61.48 -78.92, 51.86 -72.59, 35.01 -42.93, 26.3 -35.63, 19.42 -25.47, 15.09 -4.88, 13.85 6.38, 10.71 17.59, 9.83 50.51, 16.23 93.95, 20.71 103.49, 28.06 111.22, 37.45 113.34, 49.76 112.73, 110.79 91.78, 139.55 76.54, 146.38 68.26, 158.24 48.81, 160.4 38.52, 161.01 15.95, 159.41 4.62, 149.61 -17.28, 148.01 -28.62, 148.64 -52.13, 153.92 -72.69, 155.19 -84.89, 158.3 -95.16, 161.14 -166.6, 163.31 -176.89, 164.1 -206.46, 217.58 -206.46, 207.35 -198.3, 201.4 -188.1, 200.16 -176.84, 204.66 -168.26, 220.2 -166.86, 220.2 -130.28, 202.63 -127.85, 196.72 -118.6, 196.45 -108.25, 201.56 -87.42, 206.97 -77.87, 217.23 -72.88, 220.2 -73.34, 220.2 206.46
+  ]
 }
