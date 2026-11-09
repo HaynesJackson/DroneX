@@ -77,7 +77,7 @@ for row in range(num_rows):
     labels.append(one_row)
     
    
-# Mark boxes whose center is inside the forest outline
+# Mark cell whose center is inside the forest outline
 forest_shape = Polygon(find_forest_polygon())
 print("Forest valid:", forest_shape.is_valid)
  
@@ -87,10 +87,62 @@ for row in range(num_rows):
         if forest_shape.contains(Point(x, y)): # Checks if center point is forest 
             labels[row][col] = FOREST
 
+
+
+""" WATER """
+def find_water_polygons():
+    """Return a list of outlines (one per water node), in world meters."""
+    polygons = [] # One outline per water body; each outline is a list of [x, y] points
+    root_children = supervisor.getRoot().getField("children")
+    for i in range(root_children.getCount()):
+        node = root_children.getMFNode(i)
+        # Iterate through children node and find water node
+        if node.getDef() == "water" and node.getTypeName() in ("Pose", "Transform"):
+            offset = node.getField("translation").getSFVec3f()   # water's point location
+            shape = node.getField("children").getMFNode(0)       # Shape of water
+            face_set = shape.getField("geometry").getSFNode()    # 3D surface of water
+            point_field = face_set.getField("coord").getSFNode().getField("point") # List of points to create the shape
+
+            outline = [] # Stores water bodies shapeS cords 
+            for j in range(point_field.getCount()):
+                local = point_field.getMFVec3f(j)                # [x, y, z] relative to offsett/pin translation
+                outline.append([offset[0] + local[0], offset[1] + local[1]])  # adjusted to world x, y; drop z
+            polygons.append(outline)
+
+    if len(polygons) == 0:
+        raise RuntimeError("map_supervisor: no water nodes found")
+    return polygons
+
+
+# Mark cell whose center is inside the water outline
+water_outlines = find_water_polygons()
+
+for outline in water_outlines:
+    water_shape = Polygon(outline) # Constructs the water poly 
+    print("Water area (m^2):", round(water_shape.area))
+    for row in range(num_rows):    # and check if a cell center is inside this water poly 
+        for col in range(num_cols):
+            x, y = cell_center(row, col)
+            if water_shape.contains(Point(x, y)):
+                labels[row][col] = WATER
+
+
+
+
+
 forest_count = 0
 for one_row in labels:
     forest_count += one_row.count(FOREST)
 print("Grid:", num_cols, "x", num_rows, "| forest boxes:", forest_count)
+
+water_count = 0
+for one_row in labels:
+    water_count += one_row.count(WATER)
+print("Water boxes:", water_count)
+
+
+
+
 
 
 # Keep the controller alive so webots doesn't complain
