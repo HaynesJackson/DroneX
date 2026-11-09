@@ -4,7 +4,6 @@ Inference runs on a worker thread so it never blocks the Webots loop.
 Only the camera read and visualization use the Webots/main thread.
 """
 
-from fileinput import filename
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import threading
