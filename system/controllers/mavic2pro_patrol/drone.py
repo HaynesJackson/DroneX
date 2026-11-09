@@ -44,6 +44,8 @@ class Mavic(Robot):
         self.imu.enable(self.time_step)
         self.gps = self.getDevice("gps")
         self.gps.enable(self.time_step)
+        self.ground_sensor = self.getDevice("ground distance")
+        self.ground_sensor.enable(self.time_step)
         self.gyro = self.getDevice("gyro")
         self.gyro.enable(self.time_step)
         # Lidar support
@@ -76,7 +78,7 @@ class Mavic(Robot):
             motor.setVelocity(1)
 
         self.current_pose = 6 * [0]  # X, Y, Z, yaw, pitch, roll
-        self.target_altitude = 0
+        self.target_altitude = None
 
         # Task stack: current_task runs every tick; push_task() pauses it
         # onto task_stack, finish_current_task() resumes the last one.
@@ -129,14 +131,24 @@ class Mavic(Robot):
         pitch_disturbance = 0
         yaw_disturbance = 0
 
-        # target altitude of the robot in meters
-        self.target_altitude = 2
-
         while self.step(self.time_step) != -1:
             # Read sensors
             roll, pitch, yaw = self.imu.getRollPitchYaw()
             x_pos, y_pos, altitude = self.gps.getValues()
             roll_acceleration, pitch_acceleration, _ = self.gyro.getValues()
+            # Read the distance from the downward sensor to the surface.
+            distance = self.ground_sensor.getValue()
+            # Account for drone tilt when converting the reading to vertical distance.
+            tilt_correction = np.cos(roll) * np.cos(pitch)
+            # Ignore invalid readings and keep the previous altitude target.
+            if (all(np.isfinite(reading) for reading in (altitude, distance, tilt_correction))
+                    and 0 <= distance < self.ground_sensor.getMaxValue() and tilt_correction > 0):
+                # Calculate ground elevation, then set to 5 meters above.
+                # Include the sensor's 0.1 meter mounting offset.
+                self.target_altitude = altitude - (distance + 0.1) * tilt_correction + 10
+            # Wait for the first valid target before running flight calculations.
+            if self.target_altitude is None:
+                continue
             self.set_position([x_pos, y_pos, altitude, roll, pitch, yaw])
 
             # Publish sensor readings into the shared state.
@@ -164,6 +176,9 @@ class Mavic(Robot):
                     if done:
                         self.finish_current_task()
                     t1 = self.getTime()
+            else:
+                # Climb before continuing forward when terrain rises.
+                yaw_disturbance, pitch_disturbance = 0, 0
 
             # Publish task names (task objects aren't JSON-serializable)
             self.state.current_task = self.current_task.name
