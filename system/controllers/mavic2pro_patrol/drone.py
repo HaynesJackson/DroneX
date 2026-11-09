@@ -91,6 +91,7 @@ class Mavic(Robot):
 
         # Shubham addition: coverage grid (#46)
         self.coverage = CoverageGrid(x_start=-70, y_start=0, width=50, height=30, cell_size=2)
+        self.search_area = None
 
     def set_position(self, pos):
         """
