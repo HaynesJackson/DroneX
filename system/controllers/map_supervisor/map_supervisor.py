@@ -1,5 +1,7 @@
 from controller import Supervisor
 from shapely.geometry import Point, Polygon, LineString, box
+import json
+import time
 
 supervisor = Supervisor()
 timestep = int(supervisor.getBasicTimeStep())
@@ -179,13 +181,24 @@ print("Trail boxes:", trail_count)
 
 
 
+# Save the grid for drone to load it
+grid_data = {
+    "origin_x": floor_position[0],   # terrain corner in world meters
+    "origin_y": floor_position[1],
+    "cell_size": CELL_SIZE,
+    "num_rows": num_rows,
+    "num_cols": num_cols,
+    "labels": labels,                # labels[row][col]: 0 grass, 1 forest, 2 water, 3 trail
+    "created_at": time.time(),       # when this file was written (seconds)
+}
 
+with open("terrain_grid.json", "w") as grid_file:
+    json.dump(grid_data, grid_file)
+print("Saved terrain_grid.json")
 
 
 # Keep the controller alive so webots doesn't complain
 while supervisor.step(timestep) != -1:
-    if forest_shape.contains(Point(x, y)):
-        labels[row][col] = FOREST
     
     pass
     
