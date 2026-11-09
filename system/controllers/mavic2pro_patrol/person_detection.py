@@ -19,12 +19,11 @@ class PersonDetector:
     MAX_STREAM_FPS = 30     # maximum allowed frames per second for the stream
     DEFAULT_STREAM_FPS = 5  # default frames per second for the stream
     DEFAULT_STREAM_ENABLED = True  # default stream enabled state
-    THRESHOLD = 0.8         # minimum confidence to count as a person
+    THRESHOLD = 0.5         # minimum confidence to count as a person
     JPEG_QUALITY = 70       # quality of the JPEG encoding for the stream
 
     def __init__(self, camera, state):
         self.camera = camera
-        self._detection_frame = None
         self.state = state
 
         # Load local model weights and config
@@ -40,6 +39,7 @@ class PersonDetector:
         self._latest_jpeg = None  
         self._stream_fps = self.DEFAULT_STREAM_FPS 
         self._stream_enabled = self.DEFAULT_STREAM_ENABLED 
+        self._inference_frame = None
 
         print("Loading RF-DETR model...", flush=True)
         self.model = RFDETRLarge(pretrain_weights=str(weights), num_classes=1)
@@ -50,46 +50,6 @@ class PersonDetector:
         # Run RF-DETR detection on the frame
         rgb_image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         return self.model.predict(rgb_image, threshold=self.THRESHOLD)
-
-    
-    def _save_detection_screenshot(self, results, frame, now):
-        if frame is None:
-            return
-
-        annotated = frame.copy()
-
-        for box, confidence in zip(results.xyxy, results.confidence):
-            x1, y1, x2, y2 = map(int, box)
-
-            # Green bounding box
-            cv2.rectangle(
-                annotated,
-                (x1, y1),
-                (x2, y2),
-                (0, 255, 0),
-                2
-            )
-
-            # Confidence score
-            label = f"Person {confidence * 100:.1f}%"
-
-            cv2.putText(
-                annotated,
-                label,
-                (x1, max(y1 - 10, 15)),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                (0, 255, 0),
-                2
-            )
-
-        filename = self.detection_folder / f"detection_{int(now * 1000):010d}.jpg"
-
-        if cv2.imwrite(str(filename), annotated):
-            print(f"Screenshot saved: {filename}")
-        else:
-            print(f"Failed to save screenshot: {filename}")
-
 
     def latest_jpeg(self):
         """Return the most recently published camera frame, if available."""
@@ -118,24 +78,46 @@ class PersonDetector:
     def update(self, now):
         """Call once per tick with the current sim time."""
         # Finished Inference is read on the main thread
+        # Finished inference is read on the main thread
         if self.future is not None and self.future.done():
             try:
                 results = self.future.result()
 
-                # Share detection status with DroneState
                 self.state.person_detected = len(results) > 0
 
                 if self.state.person_detected:
                     print(f"Person detected: {len(results)}")
 
-                    # Save screenshot with bounding boxes and confidence
-                    # self._save_detection_screenshot(results, self._detection_frame, now)
+                    # Only create a new pending detection if one isn't
+                    # already waiting for operator confirmation.
+                    if not self.state.detection_pending:
+                        snapshot = self.create_detection_snapshot(
+                            self._inference_frame,
+                            results
+                        )
+
+                        if snapshot is not None:
+                            self.state.detection_jpg = snapshot
+                            self.state.detection_pending = True
+
+                            # Record the drone's position when detection occurred.
+                            self.state.detection_location = list(self.state.position)
+
+                            if results.confidence is not None:
+                                self.state.detection_confidence = float(
+                                    max(results.confidence)
+                                )
+
+                elif not self.state.detection_pending:
+                    self.state.detection_jpg = None
+                    self.state.detection_confidence = None
 
             except Exception as error:
                 print(f"Error during detection: {error}")
+
             finally:
                 self.future = None
-                self._detection_frame = None
+                self._inference_frame = None
 
         # Camera access stays on Webots' main thread. Publish a throttled
         # preview independently of inference, which remains on its worker.
@@ -168,6 +150,44 @@ class PersonDetector:
         # latest sampled image and does not hold up publishing camera frames.
         if detection_due:
             if needs_detection_frame and image is not None:
-                self._detection_frame = image.copy()
-                self.future = self.executor.submit(self.detect, image)
+                self._inference_frame = image.copy()
+                self.future = self.executor.submit(self.detect, image)  
             self.last_capture = now
+    def create_detection_snapshot(self, frame, results):
+        """Draw detection bounding boxes and encode the snapshot as JPEG."""
+        annotated = frame.copy()
+
+        for i, box in enumerate(results.xyxy):
+            x1, y1, x2, y2 = map(int, box)
+
+            cv2.rectangle(
+                annotated,
+                (x1, y1),
+                (x2, y2),
+                (0, 255, 0),
+                2
+            )
+
+            confidence = (
+                float(results.confidence[i])
+                if results.confidence is not None
+                else 0.0
+            )
+
+            cv2.putText(
+                annotated,
+                f"Person: {confidence:.2f}",
+                (x1, max(y1 - 10, 20)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 0),
+                2
+            )
+
+        encoded, jpeg = cv2.imencode(
+            ".jpg",
+            annotated,
+            [cv2.IMWRITE_JPEG_QUALITY, self.JPEG_QUALITY]
+        )
+
+        return jpeg.tobytes() if encoded else None

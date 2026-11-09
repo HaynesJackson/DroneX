@@ -3,9 +3,9 @@ import random
 import math
 
 SEED = 67
-RADIUS = 3.0
-AREA_MIN = -10.0
-AREA_MAX = 10.0
+RADIUS = 1.0
+AREA_MIN = -1.0
+AREA_MAX = 1.0
 
 
 def make_circle(center_x, center_y):

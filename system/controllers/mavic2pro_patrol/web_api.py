@@ -9,10 +9,11 @@ from drone import Mavic
 from drone_state import MissionState
 from search_area import make_search_area
 from coverage_grid import CoverageGrid
+from commands import COMMAND_HANDLERS
 
 # Flask
 app = Flask(__name__)
-CORS(app) 
+CORS(app)
 
 robot: None | Mavic = None
 
@@ -24,6 +25,49 @@ def get_robot() -> Mavic:
 def init(robot_instance):
     global robot
     robot = robot_instance
+
+
+def _is_number(value):
+    # bool is a subclass of int in Python, so exclude it explicitly
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def validate_command(command):
+    """Check a command body before it reaches the controller.
+    Returns an error message string, or None if the command is valid."""
+    if not isinstance(command, dict):
+        return "body must be a JSON object"
+
+    command_type = command.get("type")
+    if command_type not in COMMAND_HANDLERS:
+        return f"unknown command type: {command_type!r}"
+
+    params = command.get("params")
+    if not isinstance(params, dict):
+        return "params must be an object"
+
+    if command_type == "transit":
+        coords = params.get("coords")
+        if (not isinstance(coords, (list, tuple)) or len(coords) != 2
+                or not all(_is_number(c) for c in coords)):
+            return "transit needs params.coords = [x, y]"
+
+    elif command_type == "mission_config":
+        mission_id = params.get("mission_id")
+        location = params.get("last_known_location")
+        radius = params.get("search_radius")
+        if not isinstance(mission_id, str) or not mission_id.strip():
+            return "mission_config needs a non-empty mission_id"
+        if (not isinstance(location, dict)
+                or not _is_number(location.get("x"))
+                or not _is_number(location.get("y"))):
+            return "mission_config needs last_known_location with numeric x and y"
+        if not _is_number(radius) or radius <= 0:
+            return "mission_config needs search_radius greater than 0"
+
+    # confirm_detection and reject_detection take no params beyond the object itself
+    return None
+
 
 # serving webUI control plane handler
 @app.route("/", methods=["GET"])
@@ -79,11 +123,19 @@ def camera_settings():
 
 @app.route("/command", methods=["POST"])
 def post_command():
-    """Accept a command from the operator interface."""
-    command = request.json
-    robot.pending_command = command
-    robot.state.last_command_id += 1 # Bumps counter as acknowledgment 
-    return jsonify({"status": "accepted", "command_id": robot.state.last_command_id})
+    command = request.get_json(silent=True)
+    error = validate_command(command)
+    if error:
+        return jsonify({"status": "rejected", "error": error}), 400
+
+    drone = get_robot()
+    if (command["type"] in ("confirm_detection", "reject_detection")
+            and not drone.state.detection_pending):
+        return jsonify({"status": "rejected", "error": "no detection is pending"}), 400
+
+    drone.pending_command = command
+    drone.state.last_command_id += 1
+    return jsonify({"status": "accepted", "command_id": drone.state.last_command_id})
 
 @app.route("/coverage", methods=["GET"])
 def get_coverage():
@@ -143,6 +195,9 @@ def post_mission():
     return jsonify({"status": "accepted", "mission_state": robot.state.mission_state.value})
 
 
+    drone.pending_command = command
+    drone.state.last_command_id += 1
+    return jsonify({"status": "accepted", "command_id": drone.state.last_command_id})
 @app.route("/search_area", methods=["GET"])
 def get_search_area():
     """Send the search area to the UI."""
@@ -154,7 +209,13 @@ def get_search_area():
 
     return jsonify(robot.search_area)
 
+@app.route("/detection/snapshot")
+def snapshot():
+    jpg = get_robot().state.detection_jpg
+    if jpg is None:
+        return "", 404
+    return Response(jpg, mimetype="image/jpeg")
+
 
 def run_server():
-    app.run(host="localhost", port=5000, debug=False, use_reloader=False)
-
+    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)

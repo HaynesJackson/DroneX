@@ -1,4 +1,5 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
 
 <head>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
@@ -30,7 +31,46 @@
                 </template>
             </div>
 
-            <div class="ml-auto p-4 mr-16 text-white font-mono" x-text="time"></div>
+        <!-- Existing Drone Controls (kept in the original header location) -->
+        <div x-data="{
+            droneURL: 'http://127.0.0.1:5000',
+            x: '',
+            y: '',
+            message: '',
+            error: false,
+
+            async searchArea() {
+                const x = Number(this.x);
+                const y = Number(this.y);
+                if (this.x === '' || this.y === '' || !Number.isFinite(x) || !Number.isFinite(y)) {
+                    this.error = true;
+                    this.message = 'Enter numeric X and Y coordinates.';
+                    return;
+                }
+                try {
+                    const resp = await fetch(this.droneURL + '/command', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ type: 'transit', params: { coords: [x, y] } })
+                    });
+                    const result = await resp.json().catch(() => ({}));
+                    if (!resp.ok) {
+                        this.error = true;
+                        this.message = 'Rejected: ' + (result.error || `HTTP ${resp.status}`);
+                        return;
+                    }
+                    this.error = false;
+                    this.message = `Sent drone to (${x}, ${y}). Command ID: ${result.command_id}.`;
+                } catch (e) {
+                    this.error = true;
+                    this.message = 'Could not contact drone controller.';
+                }
+            }
+        }">
+        </div>
+
+        <!-- Clock from main -->
+        <div class="ml-auto p-4 mr-16 text-white font-mono" x-text="time"></div>
         </div>
 
         <div class="w-screen flex-1 min-h-0 flex flex-row">
@@ -388,10 +428,12 @@
                         <button>Load Zones</button>
                     </div>
                 </div>
-                <script>
-                    document.addEventListener('alpine:init', () => {
-                        // Mission App Component
-                        Alpine.data('missionApp', () => ({
+        <!-- Existing Drone Telemetry -->
+        <script>
+            document.addEventListener('alpine:init', () => {
+                // Mission App Component. The markup remains in its original panels;
+                // only the component registration is placed after that markup.
+                Alpine.data('missionApp', () => ({
                             time: '',
                             missionState: 'idle',
                             panelView: 'config', // 'config' or 'search-areas'
@@ -744,7 +786,7 @@
                 </script>
             </div>
             <!-- Right panel -->
-            <div class="h-full w-1/5 bg-gray-900 p-3 flex flex-col">
+            <div class="h-full w-1/5 bg-gray-900 p-3 flex flex-col overflow-y-auto">
                 <h2 class="text-white font-semibold mb-2">Live Camera</h2>
                 <template x-if="cameraStreamEnabled">
                     <img src="/camera/stream" alt="Live drone camera feed"
@@ -771,6 +813,69 @@
                         <span>Enable live feed</span>
                     </label>
                     <p class="text-xs text-red-300 mt-1" x-show="cameraSettingsError" x-text="cameraSettingsError"></p>
+                </div>
+                <div x-data="{
+                    data: null,
+                    droneURL: 'http://127.0.0.1:5000',
+                    timer: null,
+                    dismissedId: null,
+                    async fetchData() {
+                        try {
+                            const resp = await fetch(this.droneURL + '/state');
+                            this.data = await resp.json();
+                        } catch (error) {
+                            console.error('Fetch error:', error);
+                        }
+                    },
+                    async sendCommand(type) {
+                        try {
+                            const resp = await fetch(this.droneURL + '/command', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ type: type, params: {} })
+                            });
+                            const result = await resp.json().catch(() => ({}));
+                            if (!resp.ok) alert(result.error || `HTTP ${resp.status}`);
+                        } catch (e) {
+                            alert('Could not contact drone controller.');
+                        }
+                    },
+                    init() {
+                        this.fetchData();
+                        this.timer = setInterval(() => this.fetchData(), 500);
+                    },
+                    destroy() { clearInterval(this.timer); }
+                }" class="mt-4 space-y-3">
+
+                <template x-if="data && data.detection_pending">
+                    <div class="p-3 bg-gray-800 border-2 border-red-500 rounded text-white">
+                        <h3 class="font-semibold text-red-300 mb-2">Possible person detected</h3>
+                        <img :src="droneURL + '/detection/snapshot?id=' + data.detection_id"
+                            alt="Detection snapshot" class="w-full rounded bg-black">
+                        <p class="text-sm mt-2">Confidence:
+                            <span x-text="data.detection_confidence != null ? (data.detection_confidence * 100).toFixed(0) + '%' : 'n/a'"></span>
+                        </p>
+                        <div class="flex gap-2 mt-3">
+                            <button @click="sendCommand('confirm_detection')"
+                                    class="flex-1 py-1 bg-green-500 hover:bg-green-600 rounded font-semibold">Confirm</button>
+                            <button @click="sendCommand('reject_detection')"
+                                    class="flex-1 py-1 bg-red-500 hover:bg-red-600 rounded font-semibold">Reject</button>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="data && data.mission_state === 'found' && data.detection_id !== dismissedId">
+                    <div class="p-3 bg-gray-800 border-2 border-green-500 rounded text-white">
+                        <h3 class="font-semibold text-green-300 mb-2">Found!</h3>
+                        <img :src="droneURL + '/detection/snapshot?id=' + data.detection_id"
+                            alt="Detection snapshot" class="w-full rounded bg-black">
+                        <p class="text-sm mt-2">Coordinates:
+                            <span x-text="data.detection_location ? data.detection_location.map(v => Number(v).toFixed(1)).join(', ') : ''"></span>
+                        </p>
+                        <button @click="dismissedId = data.detection_id"
+                                class="mt-2 w-full py-1 bg-gray-600 hover:bg-gray-500 rounded">Close</button>
+                    </div>
+                </template>
                 </div>
             </div>
         </div>
