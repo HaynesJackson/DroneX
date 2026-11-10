@@ -12,7 +12,7 @@ import math
 from typing import Callable, TYPE_CHECKING
 
 from drone_state import MissionState
-from tasks import TransitTask
+from tasks import TransitTask, InvestigateTask
 
 if TYPE_CHECKING:
     from drone import Mavic
@@ -22,7 +22,11 @@ def handle_transit(drone: "Mavic", params):
     target = params["coords"]
     print("interrupt: transit to", target)
     drone.push_task(TransitTask(target))
-
+    
+def handle_investigate(drone, params):
+    task = InvestigateTask(params["location"], params["radius"], params["timebox"])
+    print("interrupt: investigate", params["location"], "radius", params["radius"], "timebox", params["timebox"])
+    drone.push_task(task)
 
 def handle_mission_config(drone: "Mavic", params):
     """Store the mission. Nothing flies it yet; that's a later PBI."""
@@ -100,6 +104,7 @@ COMMANDS = {
     "mission_config": CommandDefinition(handle_mission_config, _validate_mission_config_params),
     "confirm_detection": CommandDefinition(handle_confirm_detection, _validate_no_params),
     "reject_detection": CommandDefinition(handle_reject_detection, _validate_no_params),
+     "investigate": handle_investigate,
 }
 
 

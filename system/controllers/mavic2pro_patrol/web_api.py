@@ -25,6 +25,23 @@ def get_robot() -> Mavic:
 def init(robot_instance):
     global robot
     robot = robot_instance
+    
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def validate_investigate_params(params):
+    location = params.get("location")
+    radius = params.get("radius")
+    timebox = params.get("timebox")
+    if (not isinstance(location, (list, tuple)) or len(location) != 2
+            or not all(_is_number(c) for c in location)):
+        return "investigate needs params.location = [x, y]"
+    if not _is_number(radius) or radius <= 0:
+        return "investigate needs radius greater than 0"
+    if not _is_number(timebox) or timebox <= 0:
+        return "investigate needs timebox (seconds) greater than 0"
+    return None
 
 
 def validate_command(command):
