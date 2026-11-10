@@ -18,6 +18,9 @@ Returns current drone state.
   "reached_location": false,
   "obstacle_ahead": false,
   "person_detected": false,
+  "detection_id": 0,
+  "detection_location": null,
+  "detection_pending": false,
   "last_command_id": 0
 }
 ```
@@ -34,6 +37,53 @@ added or renamed there, update this document in the same change.
 - `investigating`: doing a time-boxed operator task (`current_task` names which)
 - `confirming`: person detected, waiting for operator confirm/reject
 - `found`: operator confirmed the person
+
+### GET /camera/stream
+
+Returns a continuous MJPEG stream containing the
+latest Webots camera frame as a JPEG. The framerate is configurable from 5
+to 30 frames per second and defaults to 5 (JPEG quality 70); the first frame is
+available after the controller's first camera capture. The Operator UI embeds
+this endpoint directly in its Live Camera panel.
+
+### GET /camera/settings
+
+Returns the current preview settings:
+
+```
+{"fps": 5, "enabled": true}
+```
+
+### POST /camera/settings
+
+Updates the preview rate and/or enabled state. `fps` must be an integer from 5
+through 30, and `enabled` must be a boolean. Either field may be sent by itself.
+
+Request:
+
+```
+{"fps": 15}
+```
+
+Success (200):
+
+```
+{"status": "accepted", "fps": 15, "enabled": true}
+```
+
+Invalid input returns 400 with an `error` message. The Live Camera slider and
+toggle use this endpoint. Disabling the preview stops JPEG encoding and
+streaming, while camera capture for person detection continues at its existing
+cadence.
+
+Camera reads and JPEG encoding remain on the Webots controller thread. Preview
+capture is throttled independently from person detection, which continues to
+run on its existing worker thread and capture cadence. Higher preview rates may
+increase simulation cost. To assess the preview's cost, compare the Webots step
+rate with the Live Camera toggle on and off, using the same world, mission,
+frame-rate setting, and rendering settings. The project has not set a numerical
+acceptable margin yet; record that agreed threshold and the measured rates when
+running this check.
 
 
 
@@ -97,12 +147,72 @@ If the mission has already started (409):
 {"status": "rejected", "errors": [{"field": null, "message": "mission can only be changed before it starts"}]}
 ```
 
+### GET /coverage
 
+Shows which parts of the search area the drone has already searched.
+Each cell in the grid is either "unseen" or "swept".
+
+```
+{
+  "cell_size": 2,
+  "rows": 15,
+  "cols": 25,
+  "coverage_percent": 2.4,
+  "cells": [["unseen", "swept", ...], ...],
+  "nearest_unseen": [-31.0, 21.0]
+}
+```
+
+- `coverage_percent`: how much of the area has been searched (0 to 100)
+- `nearest_unseen`: the closest cell that has not been searched yet (null if all cells are searched)
+
+Code: `coverage_grid.py`
+
+### GET /search_area
+
+Shows the area where the missing person could be. It is a circle around the
+last known position. The radius is how far the person could have walked
+(walking speed x minutes missing). The speed depends on their age, mobility,
+and the weather. The area always stays inside the map.
+
+Before a mission is sent:
+
+```
+{"status": "no mission yet"}
+```
+
+After a mission is accepted:
+
+```
+{
+  "center": [-45, 15],
+  "radius": 67,
+  "x_min": -100.0,
+  "y_min": -52,
+  "width": 122.0,
+  "height": 134
+}
+```
+
+When a mission is accepted, the coverage grid is rebuilt to cover this area.
+
+Code: `search_area.py`
 
 
 ### POST /command
 
-Sends a command to the drone. Body:
+Sends a command to the drone. The body must be a JSON object with a known
+string `type` and an object-valued `params` field. Command types and parameters
+are defined together in `system/controllers/mavic2pro_patrol/commands.py`:
+
+- `transit`: `params.coords` must be an array of exactly two finite numbers.
+- `mission_config`: `params.mission_id` must be a non-empty string,
+  `params.last_known_location` must contain finite numeric `x` and `y`, and
+  `params.search_radius` must be greater than zero.
+- `confirm_detection` and `reject_detection`: no command-specific parameters
+  are required. Either is accepted only while a detection is pending.
+
+Example request:
 
 ```
 {"type": "transit", "params": {"coords": [10, 5]}}
@@ -114,5 +224,15 @@ Returns:
 {"status": "accepted", "command_id": 1}
 ```
 
-`command_id` increments on each accepted command. Poll `/state` and
-wait for `last_command_id` to match to confirm the drone picked it up.
+`command_id` means the command was accepted by the HTTP interface. It increments
+only for accepted commands; a rejected request does not change the pending
+command or `last_command_id`. The ID does not indicate that the controller has
+started or completed the command. `/state.last_command_id` reports the latest
+accepted command ID.
+
+Invalid JSON, a non-object body, unknown or missing type, missing or
+non-object `params`, or invalid command-specific parameters return HTTP 400:
+
+```
+{"status": "rejected", "error": "transit params.coords must be an array of exactly two finite numbers"}
+```

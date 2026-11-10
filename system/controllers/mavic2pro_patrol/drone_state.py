@@ -2,13 +2,15 @@
 
 from enum import Enum
 
+
 class MissionState(Enum):
     IDLE = "idle"  # No valid mission
-    READY = "ready" # Valid mission submitted, waiting to start
-    SEARCHING = "searching" # Running the main search
-    INVESTIGATING = "investigating" # Doing a time-boxed operator task 
-    CONFIRMING = "confirming" # Person detected, waiting for operator confirmation
-    FOUND = "found" # Operator confirmed the person
+    READY = "ready"  # Valid mission submitted, waiting to start
+    SEARCHING = "searching"  # Running the main search
+    INVESTIGATING = "investigating"  # Doing a time-boxed operator task
+    CONFIRMING = "confirming"  # Person detected, waiting for operator confirmation
+    FOUND = "found"  # Operator confirmed the person
+
 
 class DroneState:
     def __init__(self):
@@ -18,8 +20,12 @@ class DroneState:
         self.altitude = 0.0
         self.is_moving = False
 
+        # PBI #61: Simulation heartbeat
+        self.sim_tick = 0
+
         # What it is doing
         self.mission_state = MissionState.IDLE
+        self.mission = None
         self.current_task = None
         self.task_stack = []
         self.destination = None
@@ -28,18 +34,23 @@ class DroneState:
         # What it has sensed
         self.obstacle_ahead = False
         self.person_detected = False
+        self.detection_jpg = None
+        self.detection_id = 0
+        self.detection_pending = False
+        self.detection_location = None
 
         # Bumped each time a command is accepted, so the UI can confirm
         self.last_command_id = 0
 
     def to_dict(self):
-        """Convert to plain types so it can be sent as JSON.""" 
+        """Convert to plain types so it can be sent as JSON."""
         return {
             "position": self.position,
             "heading": self.heading,
             "altitude": self.altitude,
             "is_moving": self.is_moving,
-            "mission_state": self.mission_state.value, #convert enum to plain type
+            "sim_tick": self.sim_tick,
+            "mission_state": self.mission_state.value,  # convert enum to plain type
             "current_task": self.current_task,
             "task_stack": self.task_stack,
             "destination": self.destination,
@@ -47,4 +58,7 @@ class DroneState:
             "obstacle_ahead": self.obstacle_ahead,
             "person_detected": self.person_detected,
             "last_command_id": self.last_command_id,
+            "detection_id" : self.detection_id,
+            "detection_location": self.detection_location,
+            "detection_pending": self.detection_pending,
         }

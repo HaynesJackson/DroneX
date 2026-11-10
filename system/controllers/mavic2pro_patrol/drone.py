@@ -1,5 +1,7 @@
+
 from controller import Robot
 from mission_config import MissionConfig
+from mission_start import MissionStart
 
 from drone_state import DroneState # Drone state PR4
 from obstacle_avoidance import ObstacleAvoider
@@ -10,6 +12,7 @@ import commands
 import numpy as np
 
 from util import clamp
+from coverage_grid import CoverageGrid
 
 
 class Mavic(Robot):
@@ -36,6 +39,7 @@ class Mavic(Robot):
 
         # Mission the operator set up (filled in through POST /mission)
         self.mission = MissionConfig()
+        self.mission_start = MissionStart()
 
         self.probability_grid = None   # set when a mission is submitted
 
@@ -46,6 +50,8 @@ class Mavic(Robot):
         self.imu.enable(self.time_step)
         self.gps = self.getDevice("gps")
         self.gps.enable(self.time_step)
+        self.ground_sensor = self.getDevice("ground distance")
+        self.ground_sensor.enable(self.time_step)
         self.gyro = self.getDevice("gyro")
         self.gyro.enable(self.time_step)
         # Lidar support
@@ -56,15 +62,14 @@ class Mavic(Robot):
         self.obstacle_avoider = ObstacleAvoider()
 
         # Commands from the Flask thread land here; the main loop picks
-        # them up and clears it. 
+        # them up and clears it.
         # It holds one dict shaped like:
         #   {"type": "transit", "params": {"coords": [x, y]}}
         # "type" says which operation to run, "params" carries whatever
         # that operation needs. The main loop passes it to
         # commands.dispatch() and clears the slot back to None.
         self.pending_command = None
-        
-        
+
         self.front_left_motor = self.getDevice("front left propeller")
         self.front_right_motor = self.getDevice("front right propeller")
         self.rear_left_motor = self.getDevice("rear left propeller")
@@ -75,10 +80,10 @@ class Mavic(Robot):
                   self.rear_left_motor, self.rear_right_motor]
         for motor in motors:
             motor.setPosition(float('inf'))
-            motor.setVelocity(1)
+            motor.setVelocity(0)
 
         self.current_pose = 6 * [0]  # X, Y, Z, yaw, pitch, roll
-        self.target_altitude = 0
+        self.target_altitude = None
 
         # Task stack: current_task runs every tick; push_task() pauses it
         # onto task_stack, finish_current_task() resumes the last one.
@@ -89,6 +94,10 @@ class Mavic(Robot):
 
         # Haiden addition: RF-DETR person detection
         self.person_detector = PersonDetector(self.camera, self.state)
+
+        # Shubham addition: coverage grid (#46)
+        self.coverage = CoverageGrid(x_start=-70, y_start=0, width=50, height=30, cell_size=2)
+        self.search_area = None
 
     def set_position(self, pos):
         """
@@ -131,14 +140,24 @@ class Mavic(Robot):
         pitch_disturbance = 0
         yaw_disturbance = 0
 
-        # target altitude of the robot in meters
-        self.target_altitude = 2
-
         while self.step(self.time_step) != -1:
             # Read sensors
             roll, pitch, yaw = self.imu.getRollPitchYaw()
             x_pos, y_pos, altitude = self.gps.getValues()
             roll_acceleration, pitch_acceleration, _ = self.gyro.getValues()
+            # Read the distance from the downward sensor to the surface.
+            distance = self.ground_sensor.getValue()
+            # Account for drone tilt when converting the reading to vertical distance.
+            tilt_correction = np.cos(roll) * np.cos(pitch)
+            # Ignore invalid readings and keep the previous altitude target.
+            if (all(np.isfinite(reading) for reading in (altitude, distance, tilt_correction))
+                    and 0 <= distance < self.ground_sensor.getMaxValue() and tilt_correction > 0):
+                # Calculate ground elevation, then set to 5 meters above.
+                # Include the sensor's 0.1 meter mounting offset.
+                self.target_altitude = altitude - (distance + 0.1) * tilt_correction + 10
+            # Wait for the first valid target before running flight calculations.
+            if self.target_altitude is None:
+                continue
             self.set_position([x_pos, y_pos, altitude, roll, pitch, yaw])
 
             # Publish sensor readings into the shared state.
@@ -146,18 +165,32 @@ class Mavic(Robot):
             self.state.heading = yaw
             self.state.altitude = altitude
 
+            # PBI #61: Update heartbeat every simulation step
+            self.state.sim_tick += 1
+
+            # Shubham addition: mark where the drone has been
+            self.coverage.update(x_pos, y_pos, altitude)
+
             # Read Lidar
             obstacle_detected = self.obstacle_avoider.update(self.lidar.getRangeImage())
 
             # Publish Lidar readings into the shared state.
             self.state.obstacle_ahead = obstacle_detected
 
-
             # Consume pending_command from FLASK
-            if self.pending_command is not None:
-                cmd = self.pending_command
-                self.pending_command = None
-                commands.dispatch(self, cmd)
+            with self.mission_start.lock:
+                self.mission_start.consume(self)
+                active = self.state.mission_state.value not in ('idle', 'ready')
+                if self.pending_command is not None:
+                    cmd = self.pending_command
+                    self.pending_command = None
+                    if active:
+                        commands.dispatch(self, cmd)
+            if not active:
+                for motor in (self.front_left_motor, self.front_right_motor,
+                              self.rear_left_motor, self.rear_right_motor):
+                    motor.setVelocity(0)
+                continue
 
             # Move to target
             if altitude > self.target_altitude - 1:
@@ -166,6 +199,9 @@ class Mavic(Robot):
                     if done:
                         self.finish_current_task()
                     t1 = self.getTime()
+            else:
+                # Climb before continuing forward when terrain rises.
+                yaw_disturbance, pitch_disturbance = 0, 0
 
             # Publish task names (task objects aren't JSON-serializable)
             self.state.current_task = self.current_task.name
@@ -174,7 +210,6 @@ class Mavic(Robot):
             # Obstacle avoidance overrides the task's steering while blocked
             yaw_disturbance, pitch_disturbance = self.obstacle_avoider.override(yaw_disturbance, pitch_disturbance)
 
-    
             roll_input = self.K_ROLL_P * clamp(roll, -1, 1) + roll_acceleration + roll_disturbance
             pitch_input = self.K_PITCH_P * clamp(pitch, -1, 1) + pitch_acceleration + pitch_disturbance
             yaw_input = yaw_disturbance

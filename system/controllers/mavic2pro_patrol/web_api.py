@@ -1,17 +1,22 @@
 """Contains anything relating to the operator control interface. This handles serving the UI, as well as being the REST API interface for interacting with the Mavic object"""
 
 
-from flask import Flask, jsonify, request, render_template
+import time
+
+from flask import Flask, Response, jsonify, request, render_template
 from flask_cors import CORS
 from drone import Mavic
 from drone_state import MissionState
 from probability_map import build_from_mission
 
 
+from search_area import make_search_area
+from coverage_grid import CoverageGrid
+from commands import COMMANDS
 
 # Flask
 app = Flask(__name__)
-CORS(app) 
+CORS(app)
 
 robot: None | Mavic = None
 
@@ -24,6 +29,34 @@ def init(robot_instance):
     global robot
     robot = robot_instance
 
+
+def validate_command(command):
+    """Check a command body before it reaches the controller.
+    Returns an error message string, or None if the command is valid."""
+    if not isinstance(command, dict):
+        return "body must be a JSON object"
+
+    if "type" not in command:
+        return "missing required field 'type'"
+
+    command_type = command["type"]
+    if not isinstance(command_type, str):
+        return "type must be a string naming a known command type"
+
+    definition = COMMANDS.get(command_type)
+    if definition is None:
+        return f"unknown command type: {command_type!r}"
+
+    if "params" not in command:
+        return "missing required field 'params'"
+
+    params = command["params"]
+    if not isinstance(params, dict):
+        return "params must be an object"
+
+    return definition.validate_params(params)
+
+
 # serving webUI control plane handler
 @app.route("/", methods=["GET"])
 def handle_ui():
@@ -35,14 +68,71 @@ def get_state():
     """Return the current drone state as JSON."""
     return jsonify(get_robot().state.to_dict())
 
+
+@app.route("/camera/stream", methods=["GET"])
+def camera_stream():
+    """Stream the latest camera JPEG frames as an MJPEG response."""
+    def frames():
+        while True:
+            detector = get_robot().person_detector
+            fps, enabled = detector.stream_settings()
+            frame = detector.latest_jpeg()
+            if enabled and frame is not None:
+                yield (b"--frame\r\n"
+                       b"Content-Type: image/jpeg\r\n"
+                       b"Cache-Control: no-store\r\n\r\n" + frame + b"\r\n")
+            time.sleep(1.0 / fps if enabled else 0.25)
+
+    return Response(
+        frames(),
+        mimetype="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
+
+
+@app.route("/camera/settings", methods=["GET", "POST"])
+def camera_settings():
+    """Read or update camera preview settings."""
+    detector = get_robot().person_detector
+    if request.method == "GET":
+        fps, enabled = detector.stream_settings()
+        return jsonify({"fps": fps, "enabled": enabled})
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"status": "rejected", "error": "body must be a JSON object"}), 400
+    fps, enabled = detector.stream_settings()
+    try:
+        detector.set_stream_settings(payload.get("fps", fps), payload.get("enabled", enabled))
+    except ValueError as error:
+        return jsonify({"status": "rejected", "error": str(error)}), 400
+    fps, enabled = detector.stream_settings()
+    return jsonify({"status": "accepted", "fps": fps, "enabled": enabled})
+
 @app.route("/command", methods=["POST"])
 def post_command():
-    """Accept a command from the operator interface."""
-    command = request.json
-    robot.pending_command = command
-    robot.state.last_command_id += 1 # Bumps counter as acknowledgment 
-    return jsonify({"status": "accepted", "command_id": robot.state.last_command_id})
+    command = request.get_json(silent=True)
+    error = validate_command(command)
+    if error:
+        return jsonify({"status": "rejected", "error": error}), 400
 
+    drone = get_robot()
+    if (command["type"] in ("confirm_detection", "reject_detection")
+            and not drone.state.detection_pending):
+        return jsonify({"status": "rejected", "error": "no detection is pending"}), 400
+
+    drone.pending_command = command
+    drone.state.last_command_id += 1
+    return jsonify({"status": "accepted", "command_id": drone.state.last_command_id})
+
+@app.route("/coverage", methods=["GET"])
+def get_coverage():
+    """Send the coverage grid to the UI."""
+    r = get_robot()
+    x, y, _ = r.state.position
+    data = r.coverage.to_dict()
+    data["nearest_unseen"] = r.coverage.nearest_unseen(x, y)
+    return jsonify(data)
 
 @app.route("/mission", methods=["GET"])
 def get_mission():
@@ -97,6 +187,14 @@ def post_mission():
 
     # Sets the state to READY and replies “accepted”
     robot.state.mission_state = MissionState.READY
+
+    # make the search area from the mission info (#100)
+    area = make_search_area(robot.mission.to_dict())
+    robot.search_area = area
+
+    # make a new coverage grid that covers the search area
+    robot.coverage = CoverageGrid(area["x_min"], area["y_min"], area["width"], area["height"], cell_size=2)
+    
     return jsonify({"status": "accepted", "mission_state": robot.state.mission_state.value})
 
 
@@ -107,7 +205,28 @@ def get_probability_map():
     if robot.probability_grid is None:
         return jsonify({"status": "not_ready"}), 404
     return jsonify(robot.probability_grid)
+@app.route("/search_area", methods=["GET"])
+def get_search_area():
+    """Send the search area to the UI."""
+    robot = get_robot()
+
+    # if no mission yet, there is no search area
+    if robot.search_area is None:
+        return jsonify({"status": "no mission yet"})
+
+    return jsonify(robot.search_area)
+
+@app.route("/detection/snapshot")
+def snapshot():
+    jpg = get_robot().state.detection_jpg
+    if jpg is None:
+        return "", 404
+    return Response(jpg, mimetype="image/jpeg")
+
+
+from mission_start import install_start
+install_start(app, get_robot)
+
 
 def run_server():
-    app.run(host="localhost", port=5000, debug=False, use_reloader=False)
-
+    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
