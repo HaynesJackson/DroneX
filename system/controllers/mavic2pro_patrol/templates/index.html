@@ -1,4 +1,5 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
 
 <head>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
@@ -8,11 +9,26 @@
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="{{ url_for('static', filename='pbi67-start.js') }}"></script>
     <title>DroneX Control Interface</title>
 </head>
 
 <body class="h-screen flex flex-col">
-    <div class="flex-1 flex flex-col min-h-0" x-data="missionApp" x-init="init()">
+
+<div class="flex-1 flex flex-col min-h-0" x-data="missionApp">
+    <section class="p-2 border-b flex gap-3 items-center" aria-live="polite">
+        <button type="button" data-testid="pbi67-start"
+            @click="window.DroneXStart.start($data)"
+            x-effect="window.DroneXStart.observe(missionState)"
+            :disabled="missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending"
+            class="px-3 py-2 bg-green-700 text-white rounded disabled:opacity-50">Start Mission</button>
+        <button type="button"
+            @click="window.DroneXStart.check($data)"
+            class="px-3 py-2 border rounded">Check mission status</button>
+        <span data-testid="pbi67-message"
+            x-text="$store.pbi67Start.message"></span>
+    </section>
+
         <!-- Top nav bar -->
         <div class="h-16 shrink-0 bg-red-500 p-0 m-0 flex gap-16 items-center">
             <div class="p-4">
@@ -30,7 +46,68 @@
                 </template>
             </div>
 
-            <div class="ml-auto p-4 mr-16 text-white font-mono" x-text="time"></div>
+        <!-- Existing Drone Controls (kept in the original header location) -->
+        <div x-data="{
+            droneURL: 'http://127.0.0.1:5000',
+            x: '',
+            y: '',
+            message: '',
+            error: false,
+
+            async searchArea() {
+                const x = Number(this.x);
+                const y = Number(this.y);
+                if (this.x === '' || this.y === '' || !Number.isFinite(x) || !Number.isFinite(y)) {
+                    this.error = true;
+                    this.message = 'Enter numeric X and Y coordinates.';
+                    return;
+                }
+                try {
+                    const resp = await fetch(this.droneURL + '/command', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ type: 'transit', params: { coords: [x, y] } })
+                    });
+                    const result = await resp.json().catch(() => ({}));
+                    if (!resp.ok) {
+                        this.error = true;
+                        this.message = 'Rejected: ' + (result.error || `HTTP ${resp.status}`);
+                        return;
+                    }
+                    this.error = false;
+                    this.message = `Sent drone to (${x}, ${y}). Command ID: ${result.command_id}.`;
+                } catch (e) {
+                    this.error = true;
+                    this.message = 'Could not contact drone controller.';
+                }
+            }
+        }">
+        </div>
+
+        <!-- Clock from main -->
+        <div class="ml-auto p-4 mr-16 text-white font-mono" x-text="time"></div>
+        </div>
+
+        <!-- PBI #61: Connection and telemetry freshness -->
+        <div class="bg-gray-900 text-white px-4 py-2 flex flex-wrap items-center gap-3 text-sm"
+             role="status" aria-live="polite">
+            <span class="w-3 h-3 rounded-full shrink-0"
+                  :class="{
+                      'bg-green-500': controllerStatus === 'connected',
+                      'bg-yellow-400': controllerStatus === 'stale',
+                      'bg-red-500': controllerStatus === 'disconnected',
+                      'bg-gray-400': controllerStatus === 'connecting'
+                  }"></span>
+            <span class="font-semibold"
+                  x-text="controllerStatus === 'connected' ? 'Connected'
+                      : controllerStatus === 'stale' ? 'Stale Telemetry'
+                      : controllerStatus === 'disconnected' ? 'Disconnected / Stalled'
+                      : 'Connecting...'"></span>
+            <span class="text-gray-300" x-text="controllerMessage"></span>
+            <span x-show="controllerStatus !== 'connected'"
+                  class="text-yellow-300 text-xs font-medium">
+                Displayed mission and camera information may be outdated.
+            </span>
         </div>
 
         <div class="w-screen flex-1 min-h-0 flex flex-row">
@@ -292,6 +369,10 @@
                         <h3 class="text-sm font-semibold mb-2">Mission Summary</h3>
                         <div class="text-xs space-y-1">
                             <p><span class="font-medium">State:</span> <span class="capitalize" x-text="missionState"></span></p>
+                                    <p x-show="controllerStatus !== 'connected'"
+                                       class="text-red-600 font-semibold">
+                                        Mission information may be outdated.
+                                    </p>
                             <p><span class="font-medium">LKP:</span> (<span x-text="form.last_known_position_x || '0'"></span>, <span x-text="form.last_known_position_y || '0'"></span>)</p>
                         </div>
                     </div>
@@ -358,12 +439,19 @@
 
                     <!-- Action Buttons -->
                     <div class="space-y-2">
-                        <button @click="startSearch()"
-                            :disabled="searchZones.length === 0 || missionState === 'searching'"
-                            :class="searchZones.length === 0 || missionState === 'searching' ? 'bg-gray-400' : 'bg-green-500 hover:bg-green-600'"
-                            class="w-full py-2 text-white font-semibold rounded transition-colors">
+                        <button type="button" data-testid="pbi67-start-search" @click="startSearch()"
+                            :disabled="searchZones.length === 0 || missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending"
+                            :class="searchZones.length === 0 || missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending ? 'bg-gray-400' : 'bg-green-500 hover:bg-green-600'"
+                            class="w-full py-2 text-white font-semibold rounded transition-colors disabled:cursor-not-allowed">
                             Start Search
                         </button>
+                        <p x-show="missionState !== 'ready' && missionState !== 'searching'"
+                            class="text-xs text-red-600">
+                            Mission must be ready before starting.
+                        </p>
+                        <p x-show="$store.pbi67Start.message"
+                            class="text-xs text-gray-700"
+                            x-text="$store.pbi67Start.message"></p>
                         <button @click="panelView = 'config'"
                             class="w-full py-2 bg-gray-200 text-gray-700 font-semibold rounded hover:bg-gray-300 transition-colors">
                             Back to Config
@@ -388,12 +476,22 @@
                         <button>Load Zones</button>
                     </div>
                 </div>
-                <script>
-                    document.addEventListener('alpine:init', () => {
-                        // Mission App Component
-                        Alpine.data('missionApp', () => ({
+        <!-- Existing Drone Telemetry -->
+        <script>
+            document.addEventListener('alpine:init', () => {
+                // Mission App Component. The markup remains in its original panels;
+                // only the component registration is placed after that markup.
+                Alpine.data('missionApp', () => ({
                             time: '',
                             missionState: 'idle',
+                            controllerStatus: 'connecting',
+                            controllerMessage: 'Checking controller...',
+                            lastSimTick: null,
+                            lastSimTickAt: null,
+                            lastControllerResponseAt: null,
+                            firstConnectionFailureAt: null,
+                            connectionCheckBusy: false,
+                            connectionTimer: null,
                             panelView: 'config', // 'config' or 'search-areas'
                             searchZones: [],
                             nextZoneId: 1,
@@ -427,11 +525,19 @@
                             isSubmitting: false,
                             appliedDefaults: [],
                             pollingInterval: null,
+                            cameraFps: 5,
+                            cameraStreamEnabled: true,
+                            cameraSettingsError: '',
 
                             init() {
                                 this.updateTime();
                                 setInterval(() => this.updateTime(), 1000);
                                 this.fetchMissionState();
+                                this.fetchCameraSettings();
+                                this.checkController();
+                                this.connectionTimer = setInterval(
+                                    () => this.checkController(), 500
+                                );
                                 // Poll mission state every 5 seconds
                                 this.pollingInterval = setInterval(() => this.fetchMissionState(), 5000);
                             },
@@ -450,6 +556,154 @@
                                 } catch (error) {
                                     console.error('Failed to fetch mission state:', error);
                                 }
+                            },
+
+                            // PBI #61: Detect both HTTP failures and a paused Webots simulation.
+                            async checkController() {
+                                if (this.connectionCheckBusy) return;
+                                this.connectionCheckBusy = true;
+
+                                const requestController = new AbortController();
+                                const timeout = setTimeout(
+                                    () => requestController.abort(), 1500
+                                );
+
+                                try {
+                                    const response = await fetch('/state', {
+                                        signal: requestController.signal,
+                                        cache: 'no-store'
+                                    });
+
+                                    if (!response.ok) {
+                                        throw new Error('Controller request failed');
+                                    }
+
+                                    const data = await response.json();
+
+                                    if (!Number.isSafeInteger(data.sim_tick) ||
+                                        data.sim_tick < 0 ||
+                                        !Array.isArray(data.position) ||
+                                        data.position.length !== 3 ||
+                                        !data.position.every(value =>
+                                            typeof value === 'number' && Number.isFinite(value))) {
+                                        throw new Error('Invalid telemetry response');
+                                    }
+
+                                    const now = performance.now();
+                                    this.lastControllerResponseAt = now;
+                                    this.firstConnectionFailureAt = null;
+
+                                    if (this.lastSimTick === null) {
+                                        this.lastSimTick = data.sim_tick;
+                                        this.lastSimTickAt = now;
+                                        this.controllerStatus = 'connecting';
+                                        this.controllerMessage =
+                                            'Waiting for simulation heartbeat...';
+                                        return;
+                                    }
+
+                                    const tickAdvanced = data.sim_tick !== this.lastSimTick;
+
+                                    if (tickAdvanced) {
+                                        this.lastSimTick = data.sim_tick;
+                                        this.lastSimTickAt = now;
+                                    }
+
+                                    const age = now - this.lastSimTickAt;
+
+                                    if (age >= 3000) {
+                                        this.controllerStatus = 'disconnected';
+                                        this.controllerMessage =
+                                            'Simulation paused or stalled. Checking automatically...';
+                                    } else if (age >= 1000) {
+                                        this.controllerStatus = 'stale';
+                                        this.controllerMessage =
+                                            'No fresh simulation data.';
+                                    } else if (tickAdvanced ||
+                                               this.controllerStatus === 'connected') {
+                                        this.controllerStatus = 'connected';
+                                        this.controllerMessage =
+                                            'Receiving fresh telemetry.';
+                                    } else {
+                                        this.controllerStatus = 'connecting';
+                                        this.controllerMessage =
+                                            'Waiting for simulation heartbeat...';
+                                    }
+                                } catch (error) {
+                                    const now = performance.now();
+
+                                    if (this.firstConnectionFailureAt === null) {
+                                        this.firstConnectionFailureAt = now;
+                                    }
+
+                                    const outage = now - this.firstConnectionFailureAt;
+
+                                    if (outage >= 3000) {
+                                        this.controllerStatus = 'disconnected';
+                                        this.controllerMessage =
+                                            'Controller unavailable. Retrying automatically...';
+                                    } else {
+                                        this.controllerStatus = 'stale';
+                                        this.controllerMessage =
+                                            'Telemetry request failed. Retrying automatically...';
+                                    }
+                                } finally {
+                                    clearTimeout(timeout);
+                                    this.connectionCheckBusy = false;
+                                }
+                            },
+
+                            destroy() {
+                                if (this.connectionTimer !== null) {
+                                    clearInterval(this.connectionTimer);
+                                }
+
+                                if (this.pollingInterval !== null) {
+                                    clearInterval(this.pollingInterval);
+                                }
+                            },
+
+                            async fetchCameraSettings() {
+                                try {
+                                    const response = await fetch('/camera/settings');
+                                    if (!response.ok) throw new Error('Unable to load camera settings');
+                                    const settings = await response.json();
+                                    this.cameraFps = settings.fps;
+                                    this.cameraStreamEnabled = settings.enabled;
+                                } catch (error) {
+                                    console.error('Failed to load camera settings:', error);
+                                }
+                            },
+
+                            async saveCameraSettings(changes) {
+                                const previous = { fps: this.cameraFps, enabled: this.cameraStreamEnabled };
+                                this.cameraSettingsError = '';
+                                try {
+                                    const response = await fetch('/camera/settings', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify(changes)
+                                    });
+                                    const settings = await response.json();
+                                    if (!response.ok) throw new Error(settings.error || 'Unable to update camera settings');
+                                    this.cameraFps = settings.fps;
+                                    this.cameraStreamEnabled = settings.enabled;
+                                } catch (error) {
+                                    Object.assign(this, {
+                                        cameraFps: previous.fps,
+                                        cameraStreamEnabled: previous.enabled,
+                                        cameraSettingsError: 'Could not update camera settings'
+                                    });
+                                    console.error('Camera settings update failed:', error);
+                                }
+                            },
+
+                            setCameraFps(value) {
+                                this.saveCameraSettings({ fps: Number(value) });
+                            },
+
+                            setCameraStreamEnabled(enabled) {
+                                this.saveCameraSettings({ enabled });
                             },
 
                             hasError(field) {
@@ -483,14 +737,11 @@
                             },
 
                             async startSearch() {
-                                // TODO: POST search zones to backend and start the search
-                                console.log('Starting search with zones:', this.searchZones);
-                                // For now, just update local state
-                                this.searchZones.forEach(zone => {
-                                    if (zone.status === 'queued') {
-                                        zone.status = 'queued'; // Will be updated by backend
-                                    }
-                                });
+                                if (this.searchZones.length === 0) {
+                                    return false;
+                                }
+
+                                return await window.DroneXStart.start(this);
                             },
 
                             buildPayload() {
@@ -697,8 +948,101 @@
                 </script>
             </div>
             <!-- Right panel -->
-            <div class="h-full w-1/5 bg-green-500">
-                <div class="aspect-video w-full bg-blue-500">Live Video feed</div>
+            <div class="h-full w-1/5 bg-gray-900 p-3 flex flex-col overflow-y-auto">
+                <h2 class="text-white font-semibold mb-2">Live Camera</h2>
+                <p x-show="controllerStatus !== 'connected'"
+                   class="mb-2 text-yellow-300 text-xs font-medium">
+                    Camera image may be outdated.
+                </p>
+                <template x-if="cameraStreamEnabled">
+                    <img src="/camera/stream" alt="Live drone camera feed"
+                        class="w-full aspect-video object-contain bg-black rounded"
+                        style="image-rendering: auto">
+                </template>
+                <template x-if="!cameraStreamEnabled">
+                    <div class="w-full aspect-video flex items-center justify-center bg-black rounded text-gray-400 text-sm">
+                        Camera feed paused
+                    </div>
+                </template>
+                <div class="mt-3 text-white">
+                    <label for="cameraFps" class="flex justify-between text-sm">
+                        <span>Frame rate</span>
+                        <span x-text="`${cameraFps} fps`"></span>
+                    </label>
+                    <input id="cameraFps" type="range" min="5" max="30" step="1"
+                        :value="cameraFps" @change="setCameraFps($event.target.value)"
+                        :disabled="!cameraStreamEnabled"
+                        class="w-full mt-1 disabled:opacity-40">
+                    <label class="mt-3 flex items-center gap-2 text-sm">
+                        <input type="checkbox" :checked="cameraStreamEnabled"
+                            @change="setCameraStreamEnabled($event.target.checked)">
+                        <span>Enable live feed</span>
+                    </label>
+                    <p class="text-xs text-red-300 mt-1" x-show="cameraSettingsError" x-text="cameraSettingsError"></p>
+                </div>
+                <div x-data="{
+                    data: null,
+                    droneURL: 'http://127.0.0.1:5000',
+                    timer: null,
+                    dismissedId: null,
+                    async fetchData() {
+                        try {
+                            const resp = await fetch(this.droneURL + '/state');
+                            this.data = await resp.json();
+                        } catch (error) {
+                            console.error('Fetch error:', error);
+                        }
+                    },
+                    async sendCommand(type) {
+                        try {
+                            const resp = await fetch(this.droneURL + '/command', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ type: type, params: {} })
+                            });
+                            const result = await resp.json().catch(() => ({}));
+                            if (!resp.ok) alert(result.error || `HTTP ${resp.status}`);
+                        } catch (e) {
+                            alert('Could not contact drone controller.');
+                        }
+                    },
+                    init() {
+                        this.fetchData();
+                        this.timer = setInterval(() => this.fetchData(), 500);
+                    },
+                    destroy() { clearInterval(this.timer); }
+                }" class="mt-4 space-y-3">
+
+                <template x-if="data && data.detection_pending">
+                    <div class="p-3 bg-gray-800 border-2 border-red-500 rounded text-white">
+                        <h3 class="font-semibold text-red-300 mb-2">Possible person detected</h3>
+                        <img :src="droneURL + '/detection/snapshot?id=' + data.detection_id"
+                            alt="Detection snapshot" class="w-full rounded bg-black">
+                        <p class="text-sm mt-2">Confidence:
+                            <span x-text="data.detection_confidence != null ? (data.detection_confidence * 100).toFixed(0) + '%' : 'n/a'"></span>
+                        </p>
+                        <div class="flex gap-2 mt-3">
+                            <button @click="sendCommand('confirm_detection')"
+                                    class="flex-1 py-1 bg-green-500 hover:bg-green-600 rounded font-semibold">Confirm</button>
+                            <button @click="sendCommand('reject_detection')"
+                                    class="flex-1 py-1 bg-red-500 hover:bg-red-600 rounded font-semibold">Reject</button>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="data && data.mission_state === 'found' && data.detection_id !== dismissedId">
+                    <div class="p-3 bg-gray-800 border-2 border-green-500 rounded text-white">
+                        <h3 class="font-semibold text-green-300 mb-2">Found!</h3>
+                        <img :src="droneURL + '/detection/snapshot?id=' + data.detection_id"
+                            alt="Detection snapshot" class="w-full rounded bg-black">
+                        <p class="text-sm mt-2">Coordinates:
+                            <span x-text="data.detection_location ? data.detection_location.map(v => Number(v).toFixed(1)).join(', ') : ''"></span>
+                        </p>
+                        <button @click="dismissedId = data.detection_id"
+                                class="mt-2 w-full py-1 bg-gray-600 hover:bg-gray-500 rounded">Close</button>
+                    </div>
+                </template>
+                </div>
             </div>
         </div>
     </div>

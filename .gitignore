@@ -8,3 +8,4 @@ __pycache__/
 
 venv/
 terrain_grid.json
+.venv/

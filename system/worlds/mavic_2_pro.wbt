@@ -30,32 +30,43 @@ TexturedBackground {
 }
 TexturedBackgroundLight {
 }
-DEF MISSING_PERSON Pedestrian {
-  translation -3.36 1.76 43.81
-  name "Missing-person"
-  controllerArgs [
-    "--trajectory=-5.5 5.3, -6.4 7.4, -8.5 8.3, -10.6 7.4, -11.5 5.3, -10.6 3.2, -8.5 2.3, -6.4 3.2"
-    "--speed=1.5"
-    ""
+DEF PERSON_GROUND Pose {
+  translation 0 0 42.499153626
+  children [
+    DEF MISSING_PERSON Pedestrian {
+      translation -3.36 1.76 1.27
+      name "Missing-person"
+      controllerArgs [
+        "--trajectory=-5.5 5.3, -6.4 7.4, -8.5 8.3, -10.6 7.4, -11.5 5.3, -10.6 3.2, -8.5 2.3, -6.4 3.2"
+        "--speed=1.5"
+        ""
+      ]
+      rightLegAngle -0.659090909090909
+      rightLowerLegAngle 1.4654545454545453
+      rightFootAngle 0.07
+      leftLegAngle -0.312727272727273
+      leftLowerLegAngle 0.5345454545454548
+      rightArmAngle -0.3854545454545456
+      rightLowerArmAngle -0.05818181818181813
+      rightHandAngle 0.0763636363636364
+      leftArmAngle 0.39272727272727287
+      leftLowerArmAngle -0.4081818181818182
+      leftHandAngle -0.061818181818181765
+      headAngle 0.1472727272727273
+    }
   ]
-  rightLegAngle -0.659090909090909
-  rightLowerLegAngle 1.4654545454545453
-  rightFootAngle 0.07
-  leftLegAngle -0.312727272727273
-  leftLowerLegAngle 0.5345454545454548
-  rightArmAngle -0.3854545454545456
-  rightLowerArmAngle -0.05818181818181813
-  rightHandAngle 0.0763636363636364
-  leftArmAngle 0.39272727272727287
-  leftLowerArmAngle -0.4081818181818182
-  leftHandAngle -0.061818181818181765
-  headAngle 0.1472727272727273
 }
 Mavic2Pro {
   translation 4.61582e-06 2.46 43.37
   rotation 0 0 1 3.141590777218456
   controller "mavic2pro_patrol"
   bodySlot [
+    DistanceSensor {
+      translation 0 0 -0.1
+      rotation 0 1 0 1.5707963267948966
+      name "ground distance"
+      lookupTable [ 0 0 0, 100 100 0 ]
+    }
     Display {
       name "lidar display"
       width 512
