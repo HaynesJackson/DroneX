@@ -147,7 +147,56 @@ If the mission has already started (409):
 {"status": "rejected", "errors": [{"field": null, "message": "mission can only be changed before it starts"}]}
 ```
 
+### GET /coverage
 
+Shows which parts of the search area the drone has already searched.
+Each cell in the grid is either "unseen" or "swept".
+
+```
+{
+  "cell_size": 2,
+  "rows": 15,
+  "cols": 25,
+  "coverage_percent": 2.4,
+  "cells": [["unseen", "swept", ...], ...],
+  "nearest_unseen": [-31.0, 21.0]
+}
+```
+
+- `coverage_percent`: how much of the area has been searched (0 to 100)
+- `nearest_unseen`: the closest cell that has not been searched yet (null if all cells are searched)
+
+Code: `coverage_grid.py`
+
+### GET /search_area
+
+Shows the area where the missing person could be. It is a circle around the
+last known position. The radius is how far the person could have walked
+(walking speed x minutes missing). The speed depends on their age, mobility,
+and the weather. The area always stays inside the map.
+
+Before a mission is sent:
+
+```
+{"status": "no mission yet"}
+```
+
+After a mission is accepted:
+
+```
+{
+  "center": [-45, 15],
+  "radius": 67,
+  "x_min": -100.0,
+  "y_min": -52,
+  "width": 122.0,
+  "height": 134
+}
+```
+
+When a mission is accepted, the coverage grid is rebuilt to cover this area.
+
+Code: `search_area.py`
 
 
 ### POST /command
