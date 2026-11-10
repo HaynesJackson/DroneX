@@ -6,6 +6,8 @@ import math
 from typing import Any, TypedDict
 from probability_map import load_grid, GRID_PATH
 
+WORLD_MIN = 5.0 # not correct, test values
+WORLD_MAX = 5.0 # not correct
 
 class ValidationError(TypedDict):
     field: str
