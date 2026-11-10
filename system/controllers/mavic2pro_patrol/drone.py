@@ -37,6 +37,8 @@ class Mavic(Robot):
         # Mission the operator set up (filled in through POST /mission)
         self.mission = MissionConfig()
 
+        self.probability_grid = None   # set when a mission is submitted
+
         # Get and enable devices.
         self.camera = self.getDevice("camera")
         self.camera.enable(self.time_step)
