@@ -1,5 +1,6 @@
 """Holds the mission the operator set up, and checks it before it is accepted."""
 
+
 import copy
 import math
 from typing import Any, TypedDict

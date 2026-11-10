@@ -1,6 +1,10 @@
+# Accessibility map: cost of walking through each cell, based on terrain
+# Dijkstra: cheapest total cost from the LKP to each cell -> reachable area (based on budget)
+# Probability map: cheaper to reach -> more likely 
 
 import json
 import os
+import networkx as nx
 
 THIS_FOLDER = os.path.dirname(os.path.abspath(__file__))
 GRID_PATH = os.path.join(THIS_FOLDER, "..", "map_supervisor", "terrain_grid.json")
@@ -87,16 +91,83 @@ def travel_budget(age_group, mobility, weather, elapsed_minutes):
     factor = WEATHER_FACTOR[weather]
     return speed * factor * elapsed_minutes
 
+def world_to_cell(grid, x, y):
+    """ Given a world position, return row,col of world grid"""
+    col = int((x - grid["origin_x"]) // grid["cell_size"])  # Origin is grid's corner, subtract to measure from the corner
+    row = int((y - grid["origin_y"]) // grid["cell_size"]) 
+
+    # Out of bounds
+    if row < 0 or row >= grid["num_rows"]:
+        return None
+    if col < 0 or col >= grid["num_cols"]:
+        return None
+    return (row, col)
+
+
+def build_graph(cost_map, cell_size):
+    """One node per walkable cell; edges join up/down/left/right neighbors."""
+    graph = nx.Graph()
+    num_rows = len(cost_map)
+    num_cols = len(cost_map[0])
+
+    for row in range(num_rows):
+        for col in range(num_cols):
+            here = cost_map[row][col]
+            if here is None:          # water: not a node at all
+                continue
+            graph.add_node((row, col))
+
+            # Only link right and up, since left and down get linked from the other cell
+            neighbors = [(row, col + 1), (row + 1, col)]
+            for (n_row, n_col) in neighbors:
+                if n_row >= num_rows or n_col >= num_cols:
+                    continue
+                there = cost_map[n_row][n_col]
+                if there is None:
+                    continue
+                # Center-to-center walk is 10 m: 5 m in this cell's terrain + 5 m in the neighbor's
+                # so cost = cell_size * average of the two costs
+                step_cost = cell_size * (here + there) / 2
+                graph.add_edge((row, col), (n_row, n_col), weight=step_cost)
+    return graph
+
+
+def reachable_area(grid, cost_map, lkp, budget):
+    """Cheapest travel cost from the LKP to every cell within its budget.
+    Returns a dict {(row, col): cost}."""
+    start = world_to_cell(grid, lkp[0], lkp[1])
+    if start is None:
+        raise ValueError("Last known position is outside the map")
+    if cost_map[start[0]][start[1]] is None:
+        raise ValueError("Last known position is in water")
+
+    graph = build_graph(cost_map, grid["cell_size"])
+    return nx.single_source_dijkstra_path_length(graph, start, cutoff=budget)
 
 # self-test
 if __name__ == "__main__":
     grid = load_grid(GRID_PATH)
-    cost_map = build_accessibility_map(grid["labels"]) # Label: terrain type of every cell
+    cost_map = build_accessibility_map(grid["labels"])
 
-    impassable = 0
-    for cost_row in cost_map:
-        impassable += cost_row.count(None)
-    print("Cost map:", len(cost_map), "x", len(cost_map[0]), "| impassable boxes:", impassable)
+    # Budget: expected 70 * 1.0 * 1.0 * 3 = 210 
+    #                  40 * 0.6 * 0.5 * 3 = 36
+    adult_budget = travel_budget("adult", "medium", "clear", 3)
+    elderly_budget = travel_budget("elderly", "low", "snow", 3)
+    print("Adult budget:", adult_budget)
+    print("Elderly budget:", elderly_budget)
 
-    print("Budget, adult, medium, clear, 3 min:", travel_budget("adult", "medium", "clear", 3))
-    print("Budget, elderly, low, snow, 3 min:", travel_budget("elderly", "low", "snow", 3))
+    # LKP on the trail near the middle: expected cell (20, 21)
+    lkp = [-5.2, -1.46]
+    print("LKP cell:", world_to_cell(grid, lkp[0], lkp[1]))
+
+    # Adult should reach more cells than elderly
+    adult_area = reachable_area(grid, cost_map, lkp, adult_budget)
+    elderly_area = reachable_area(grid, cost_map, lkp, elderly_budget)
+    print("Adult reachable cells:", len(adult_area))
+    print("Elderly reachable cells:", len(elderly_area))
+
+    # LKP in water should be rejected
+    try:
+        reachable_area(grid, cost_map, [84.8, -191.46], 210)
+    except ValueError as error:
+        print("Water LKP:", error)
