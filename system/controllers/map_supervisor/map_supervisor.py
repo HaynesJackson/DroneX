@@ -68,7 +68,8 @@ def find_forest_polygon():
             for j in range(shape_field.getCount()):
                 points.append(shape_field.getMFVec2f(j))
             return points
-    raise RuntimeError("map_supervisor: no Forest node in the world")
+    print("map_supervisor: no Forest node found, skipping forest labels")
+    return None
 
     
 labels = [] # Our grid: abstraction derived from xy / cell size
@@ -80,14 +81,16 @@ for row in range(num_rows):
     
    
 # Mark cell whose center is inside the forest outline
-forest_shape = Polygon(find_forest_polygon())
-print("Forest valid:", forest_shape.is_valid)
- 
-for row in range(num_rows):
-    for col in range(num_cols):
-        x, y = cell_center(row, col)
-        if forest_shape.contains(Point(x, y)): # Checks if center point is forest 
-            labels[row][col] = FOREST
+forest_points = find_forest_polygon()
+if forest_points is not None:
+    forest_shape = Polygon(forest_points)
+    print("Forest valid:", forest_shape.is_valid)
+
+    for row in range(num_rows):
+        for col in range(num_cols):
+            x, y = cell_center(row, col)
+            if forest_shape.contains(Point(x, y)): # Checks if center point is forest
+                labels[row][col] = FOREST
 
 
 
@@ -112,7 +115,7 @@ def find_water_polygons():
             polygons.append(outline)
 
     if len(polygons) == 0:
-        raise RuntimeError("map_supervisor: no water nodes found")
+        print("map_supervisor: no water nodes found, skipping water labels")
     return polygons
 
 
@@ -133,7 +136,8 @@ def find_trail_line():
     """Return the trail's center path as a list of [x, y] points in world meters."""
     trail = supervisor.getFromDef("May_Lake_Trail")
     if trail is None:
-        raise RuntimeError("map_supervisor: no node with DEF May_Lake_Trail")
+        print("map_supervisor: no node with DEF May_Lake_Trail, skipping trail labels")
+        return None
 
     face_set = trail.getField("geometry").getSFNode()        # geometry 
     coord_node = face_set.getField("coord").getSFNode()      # coordinate
@@ -152,16 +156,18 @@ def find_trail_line():
 
 
 # Mark cells the trail passes through. 
-trail_line = LineString(find_trail_line()) # Construct a line, similar to Polygon constructor
-half = CELL_SIZE / 2
+trail_points = find_trail_line()
+if trail_points is not None:
+    trail_line = LineString(trail_points) # Construct a line, similar to Polygon constructor
+    half = CELL_SIZE / 2
 
-# For each cell, build a box around the center and check if trail exist in the box
-for row in range(num_rows):
-    for col in range(num_cols):
-        x, y = cell_center(row, col)
-        cell_square = box(x - half, y - half, x + half, y + half)  # the whole 10 m box
-        if trail_line.intersects(cell_square):
-            labels[row][col] = TRAIL
+    # For each cell, build a box around the center and check if trail exist in the box
+    for row in range(num_rows):
+        for col in range(num_cols):
+            x, y = cell_center(row, col)
+            cell_square = box(x - half, y - half, x + half, y + half)  # the whole 10 m box
+            if trail_line.intersects(cell_square):
+                labels[row][col] = TRAIL
 
 
 forest_count = 0
