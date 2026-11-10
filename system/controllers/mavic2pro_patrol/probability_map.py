@@ -144,6 +144,33 @@ def reachable_area(grid, cost_map, lkp, budget):
     graph = build_graph(cost_map, grid["cell_size"])
     return nx.single_source_dijkstra_path_length(graph, start, cutoff=budget)
 
+
+def probability_map(grid, reachable, budget):
+    """Turn reachable-area costs into probabilities that add up to 1.
+    Returns a 2D grid (same shape as labels); unreachable cells are 0."""
+    # Start with every cell at 0
+    probabilities = []
+    for row in range(grid["num_rows"]):
+        probabilities.append([0.0] * grid["num_cols"])
+
+    # Weight: cheaper to reach -> higher (LKP = 1, edge of budget ~ 0)
+    total = 0.0
+    for (row, col), cost in reachable.items():
+        if budget == 0:
+            weight = 1.0          # no time passed: person is at the LKP
+        else:
+            weight = 1 - cost / budget
+        probabilities[row][col] = weight
+        total += weight
+
+    # Normalize so everything adds up to 1
+    for row in range(grid["num_rows"]):
+        for col in range(grid["num_cols"]):
+            probabilities[row][col] = probabilities[row][col] / total
+
+    return probabilities
+
+
 # self-test
 if __name__ == "__main__":
     grid = load_grid(GRID_PATH)
@@ -171,3 +198,13 @@ if __name__ == "__main__":
         reachable_area(grid, cost_map, [84.8, -191.46], 210)
     except ValueError as error:
         print("Water LKP:", error)
+
+    # Probabilities should sum to 1, with the LKP cell the most likely
+    adult_map = probability_map(grid, adult_area, adult_budget) # Builds prob map
+    total = 0.0
+    highest = 0.0
+    for prob_row in adult_map:
+        total += sum(prob_row)
+        highest = max(highest, max(prob_row))
+    print("Probability total:", round(total, 6))
+    print("LKP cell probability:", adult_map[20][21], "| highest:", highest)
