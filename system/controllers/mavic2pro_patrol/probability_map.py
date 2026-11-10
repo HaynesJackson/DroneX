@@ -4,6 +4,8 @@
 
 import json
 import os
+import math
+from pyproj import Transformer
 import networkx as nx
 
 THIS_FOLDER = os.path.dirname(os.path.abspath(__file__))
@@ -169,6 +171,50 @@ def probability_map(grid, reachable, budget):
             probabilities[row][col] = probabilities[row][col] / total
 
     return probabilities
+
+
+
+# About 111,320 m per degree of latitude
+def make_converter(origin_lat, origin_lon):
+    """pyproj converter from local meters (centered on world (0, 0)) to lat/lon."""
+
+    local_meters = f"+proj=aeqd +lat_0={origin_lat} +lon_0={origin_lon} +datum=WGS84 +units=m"
+    return Transformer.from_crs(local_meters, "EPSG:4326", always_xy=True)
+
+
+def cells_for_drawing(grid, probabilities):
+    """List of cells with probability > 0, each with lat/lon corners, ready for Leaflet UI."""
+    cells = []
+    size = grid["cell_size"]
+    converter = make_converter(grid["origin_lat"], grid["origin_lon"])   # meters -> lat/lon
+
+    for row in range(grid["num_rows"]):
+        for col in range(grid["num_cols"]):
+            probability = probabilities[row][col]
+            # skips the cell if its probability is 0
+            if probability == 0:
+                continue
+
+            # cell corners in world meters
+            west_x = grid["origin_x"] + col * size
+            south_y = grid["origin_y"] + row * size
+            east_x = west_x + size
+            north_y = south_y + size
+
+            # same corners in lat/lon (pyproj returns lon first, then lat)
+            west, south = converter.transform(west_x, south_y)
+            east, north = converter.transform(east_x, north_y)
+
+            # Apeends bottom left and top right points of a cell and its probability 
+            cells.append({
+                "south": south,
+                "west": west,
+                "north": north,
+                "east": east,
+                "probability": probability,
+            })
+    return cells
+
 
 def build_from_mission(mission):
     """Run the full pipeline for a submitted mission. Returns the map plus grid info for drawing."""

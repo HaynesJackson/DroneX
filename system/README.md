@@ -15,7 +15,7 @@ python -m venv .venv
 source ./.venv/bin/activate
 
 # install requirements
-pip install flask numpy flask-cors rfdetr opencv-python shapely networkx
+pip install flask numpy flask-cors rfdetr opencv-python shapely networkx pyproj
 ```
 
 Webots needs to be pointed at the ABSOLUTE path of the python virtual environment. 
