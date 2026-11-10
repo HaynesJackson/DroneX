@@ -170,6 +170,30 @@ def probability_map(grid, reachable, budget):
 
     return probabilities
 
+def build_from_mission(mission):
+    """Run the full pipeline for a submitted mission. Returns the map plus grid info for drawing."""
+    grid = load_grid(GRID_PATH)
+    cost_map = build_accessibility_map(grid["labels"])
+
+    person = mission["person"]
+    budget = travel_budget(
+        person["age_group"],
+        person["mobility"],
+        mission["weather"]["since_disappearance"],
+        mission["minutes_since_seen"],
+    )
+    reachable = reachable_area(grid, cost_map, mission["last_known_position"], budget)
+    probabilities = probability_map(grid, reachable, budget)
+
+    return {
+        "origin_x": grid["origin_x"],
+        "origin_y": grid["origin_y"],
+        "cell_size": grid["cell_size"],
+        "num_rows": grid["num_rows"],
+        "num_cols": grid["num_cols"],
+        "probabilities": probabilities,   # probabilities[row][col], row 0 = south
+    }
+
 
 # self-test
 if __name__ == "__main__":
