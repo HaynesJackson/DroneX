@@ -15,7 +15,7 @@
     budget = walking speed (by age group) × mobility factor × weather factor × minutes since last seen
 
 ## Reachable area (Cheapest walking cost from LKP to each cell): 
-1. Starting from LKP, Dijkstra (networkx) finds the cheapest walking cost to every cell within the budget from the reachable area. 
+1. Starting from LKP, Dijkstra (networkx) finds the cheapest walking cost to every cell within the budget. -> reachable area. 
 2. LKP thats off the map or in water is rejected. 
 
 ## Probability map:
