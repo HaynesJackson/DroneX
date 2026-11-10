@@ -41,6 +41,8 @@ class Mavic(Robot):
         self.mission = MissionConfig()
         self.mission_start = MissionStart()
 
+        self.probability_grid = None   # set when a mission is submitted
+
         # Get and enable devices.
         self.camera = self.getDevice("camera")
         self.camera.enable(self.time_step)

@@ -7,6 +7,9 @@ from flask import Flask, Response, jsonify, request, render_template
 from flask_cors import CORS
 from drone import Mavic
 from drone_state import MissionState
+from probability_map import build_from_mission
+
+
 from search_area import make_search_area
 from coverage_grid import CoverageGrid
 from commands import COMMANDS
@@ -146,14 +149,14 @@ def post_mission():
     """Submit mission data. On success the mission becomes ready."""
     robot = get_robot()
 
-    # The mission can only be set up before it starts
+    # Rejects the request if the mission has already started
     if robot.state.mission_state not in (MissionState.IDLE, MissionState.READY):
         return jsonify({
             "status": "rejected",
             "errors": [{"field": None, "message": "mission can only be changed before it starts"}],
         }), 409
 
-    # An empty body means "use all defaults"
+    # Reads the JSON body (empty means use defaults)
     if not request.data:
         incoming = {}
     else:
@@ -168,6 +171,21 @@ def post_mission():
     if errors:
         return jsonify({"status": "rejected", "errors": errors}), 400
 
+    # builds the probability map from the accepted mission
+    # and stores it on the robot. If the LKP is in water, replies with an error instead.
+    try:
+        robot.probability_grid = build_from_mission(robot.mission.to_dict())
+    except ValueError as error:
+        # Building the probability grid failed (LKP in water or off the map)
+        # clear the old map set state to IDLE and return reject
+        robot.probability_grid = None
+        robot.state.mission_state = MissionState.IDLE
+        return jsonify({
+            "status": "rejected",
+            "errors": [{"field": "last_known_position", "message": str(error)}],
+        }), 400
+
+    # Sets the state to READY and replies “accepted”
     robot.state.mission_state = MissionState.READY
 
     # make the search area from the mission info (#100)
@@ -180,6 +198,13 @@ def post_mission():
     return jsonify({"status": "accepted", "mission_state": robot.state.mission_state.value})
 
 
+@app.route("/probability_map", methods=["GET"])
+def get_probability_map():
+    """Return the current probability map, or 404 if no mission has been submitted."""
+    robot = get_robot()
+    if robot.probability_grid is None:
+        return jsonify({"status": "not_ready"}), 404
+    return jsonify(robot.probability_grid)
 @app.route("/search_area", methods=["GET"])
 def get_search_area():
     """Send the search area to the UI."""
