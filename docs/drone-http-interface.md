@@ -38,6 +38,13 @@ added or renamed there, update this document in the same change.
 - `confirming`: person detected, waiting for operator confirm/reject
 - `found`: operator confirmed the person
 
+### GET /map_geometry
+
+Returns the map reference, cell size, grid dimensions, and terrain/search bounds
+in Webots meters. `terrain_outline` contains four [latitude, longitude] corners
+for the UI map. Missing, invalid, or outdated map metadata returns 503 with an
+`error` message; reload Webots to regenerate it.
+
 ### GET /camera/stream
 
 Returns a continuous MJPEG stream containing the

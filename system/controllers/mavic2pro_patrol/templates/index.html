@@ -916,32 +916,45 @@
 
                         // Map Component
                         Alpine.data('mapComponent', () => {
-                            // Leaflet objects must stay out of Alpine's reactive proxy
+                            // Keep Leaflet objects outside Alpine so the map can update normally.
                             let map = null;
-                            let markerLayer = null;
+                            let terrainOutline = null;
+                            let closed = false;
+
                             return {
+                                async initMap() {
+                                    map = L.map(this.$refs.mapContainer).setView([0, 0], 2);
+                                    L.tileLayer('https://tile.jawg.io/jawg-terrain/{z}/{x}/{y}{r}.png?access-token={accessToken}', {
+                                        attribution: '<a href="https://jawg.io">Jawg Maps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                                        minZoom: 0,
+                                        maxZoom: 22,
+                                        accessToken: 'YOUR_JAWG_ACCESS_TOKEN__________________________________________',
+                                    }).addTo(map);
 
-                            initMap() {
-                                // Initialize Leaflet map targeting the x-ref element
-                                map = L.map(this.$refs.mapContainer).setView([37.83296235359295, -119.49099766513568], 15);
+                                    try {
+                                        const response = await fetch('/map_geometry', { cache: 'no-store' });
+                                        if (!response.ok) return;
+                                        const geometry = await response.json();
+                                        if (closed) return;
+                                        terrainOutline = L.polygon(geometry.terrain_outline, {
+                                            color: '#2563eb', weight: 3, fill: false,
+                                        }).addTo(map);
+                                        this.resetView();
+                                    } catch (error) {
+                                        console.warn('Could not load the map boundary.', error);
+                                    }
+                                },
 
-                                // Add Jawg tile layer
+                                resetView() {
+                                    if (terrainOutline) {
+                                        map.fitBounds(terrainOutline.getBounds(), { padding: [20, 20] });
+                                    }
+                                },
 
-                                L.tileLayer('https://tile.jawg.io/jawg-terrain/{z}/{x}/{y}{r}.png?access-token={accessToken}', {
-                                    attribution: '<a href="https://jawg.io" title="Tiles Courtesy of Jawg Maps" target="_blank">&copy; <b>Jawg</b>Maps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-                                    minZoom: 0,
-                                    maxZoom: 22,
-                                    accessToken: 'YOUR_JAWG_ACCESS_TOKEN__________________________________________'
-                                }).addTo(map)
-
-                                // Create a layer group for dynamic markers
-                                markerLayer = L.layerGroup().addTo(map);
-                                L.marker([37.835780, -119.490523]).addTo(markerLayer);
-                            },
-
-                            resetView() {
-                                map.setView([37.835780, -119.490523], 18);
-                            }
+                                destroy() {
+                                    closed = true;
+                                    if (map) map.remove();
+                                },
                             };
                         });
                     });

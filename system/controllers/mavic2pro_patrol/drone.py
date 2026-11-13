@@ -13,6 +13,8 @@ import numpy as np
 
 from util import clamp
 from coverage_grid import CoverageGrid
+from map_coordinates import get_map_coordinates
+from pyproj.exceptions import ProjError
 
 
 class Mavic(Robot):
@@ -40,6 +42,8 @@ class Mavic(Robot):
         # Mission the operator set up (filled in through POST /mission)
         self.mission = MissionConfig()
         self.mission_start = MissionStart()
+
+        self.probability_grid = None   # set when a mission is submitted
 
         # Get and enable devices.
         self.camera = self.getDevice("camera")
@@ -106,6 +110,27 @@ class Mavic(Robot):
         """
         self.current_pose = pos
 
+    def read_position(self):
+        """Return the drones local X, Y, and height in meters."""
+        gps_position = self.gps.getValues()
+
+        # Flight loop waits with the motors stopped until it receives a valid GPS position
+        if not all(np.isfinite(value) for value in gps_position):
+            raise ValueError("Waiting for a valid GPS position")
+
+        if self.gps.getCoordinateSystem() == self.gps.WGS84:
+            # WGS84 gives latitude/longitude in degrees and altitude in meters
+            latitude, longitude, gps_altitude = gps_position
+            # Use the same world reference that the map supervisor exported
+            coordinates = get_map_coordinates()
+            # Convert degrees to local X/Y meters for drone control
+            world_x, world_y = coordinates.to_local(latitude, longitude)
+            # Subtract reference altitude to get the height above the world origin
+            world_altitude = gps_altitude - coordinates.origin_altitude
+            return world_x, world_y, world_altitude
+
+        return gps_position
+
     def push_task(self, task):
         """Pause the current task and start a new one."""
         self.task_stack.append(self.current_task)   # save what we were doing
@@ -142,19 +167,27 @@ class Mavic(Robot):
         while self.step(self.time_step) != -1:
             # Read sensors
             roll, pitch, yaw = self.imu.getRollPitchYaw()
-            x_pos, y_pos, altitude = self.gps.getValues()
+            try:
+                x_pos, y_pos, altitude = self.read_position()
+            except (OSError, ValueError, KeyError, TypeError, ProjError):
+                # Wait for the map supervisor instead of flying with the wrong coordinates
+                for motor in (self.front_left_motor, self.front_right_motor,
+                              self.rear_left_motor, self.rear_right_motor):
+                    motor.setVelocity(0)
+                self.state.sim_tick += 1
+                continue
             roll_acceleration, pitch_acceleration, _ = self.gyro.getValues()
-            # Read the distance from the downward sensor to the surface.
+            # Read the distance from the downward sensor to the surface
             distance = self.ground_sensor.getValue()
-            # Account for drone tilt when converting the reading to vertical distance.
+            # Account for drone tilt when converting the reading to vertical distance
             tilt_correction = np.cos(roll) * np.cos(pitch)
-            # Ignore invalid readings and keep the previous altitude target.
+            # Ignore invalid readings and keep the previous altitude target
             if (all(np.isfinite(reading) for reading in (altitude, distance, tilt_correction))
                     and 0 <= distance < self.ground_sensor.getMaxValue() and tilt_correction > 0):
-                # Calculate ground elevation, then set to 5 meters above.
-                # Include the sensor's 0.1 meter mounting offset.
+                # Calculate ground elevation, then set to 5 meters above
+                # Include the sensor's 0.1 meter mounting offset
                 self.target_altitude = altitude - (distance + 0.1) * tilt_correction + 10
-            # Wait for the first valid target before running flight calculations.
+            # Wait for the first valid target before running flight calculations
             if self.target_altitude is None:
                 continue
             self.set_position([x_pos, y_pos, altitude, roll, pitch, yaw])

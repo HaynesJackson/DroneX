@@ -1,9 +1,10 @@
 """Holds the mission the operator set up, and checks it before it is accepted."""
 
+
 import copy
 import math
 from typing import Any, TypedDict
-
+from probability_map import load_grid, GRID_PATH
 
 class ValidationError(TypedDict):
     field: str
@@ -13,9 +14,15 @@ class ValidationError(TypedDict):
 # Nested JSON-like data, shape matches DEFAULTS below
 Mission = dict[str, Any]
 
-# TODO: replace with the real Webots world size and launch pad
-WORLD_MIN = -100.0
-WORLD_MAX = 100.0
+def search_area_bounds():
+    """Read the search area edges from the terrain grid written by map_supervisor."""
+    grid = load_grid(GRID_PATH)
+    x_min = grid["origin_x"]
+    y_min = grid["origin_y"]
+    x_max = x_min + grid["num_cols"] * grid["cell_size"]
+    y_max = y_min + grid["num_rows"] * grid["cell_size"]
+    return x_min, x_max, y_min, y_max
+
 LAUNCH_PAD = [0.0, 0.0]
 
 # Every field and its default
@@ -64,15 +71,35 @@ def is_number(value: object) -> bool:
     return isinstance(value, float) and math.isfinite(value)
 
 
-def is_position(value: object) -> bool:
-    """True if value is [x, y] with both numbers inside the world."""
-    if not isinstance(value, list) or len(value) != 2:
+def is_position(value: object, bounds) -> bool:
+    """True if value is [x, y] inside the search area."""
+    # Must be a list of exactly two items
+    if not isinstance(value, list):
         return False
-    for coordinate in value:
-        if not is_number(coordinate):
-            return False
-        if coordinate < WORLD_MIN or coordinate > WORLD_MAX:
-            return False
+    if len(value) != 2:
+        return False
+
+    x = value[0]
+    y = value[1]
+
+    # Both must be real numbers
+    if not is_number(x):
+        return False
+    if not is_number(y):
+        return False
+
+    x_min = bounds[0]
+    x_max = bounds[1]
+    y_min = bounds[2]
+    y_max = bounds[3]
+
+    # Must be inside the search area on both axes
+    # The upper edge belongs outside the grid, not to its last cell.
+    if x < x_min or x >= x_max:
+        return False
+    if y < y_min or y >= y_max:
+        return False
+
     return True
 
 
@@ -111,11 +138,16 @@ def validate(mission: Mission) -> list[ValidationError]:
     """Check every field. Returns a list with one error per bad field."""
     errors: list[ValidationError] = []
 
+    try:
+        bounds = search_area_bounds()
+    except FileNotFoundError:
+        return [{"field": "terrain", "message": "terrain map not loaded yet, try again"}]
+
     def add_error(field: str, message: str) -> None:
         errors.append({"field": field, "message": message})
 
-    if not is_position(mission["last_known_position"]):
-        add_error("last_known_position", f"must be [x, y] within {WORLD_MIN} to {WORLD_MAX}")
+    if not is_position(mission["last_known_position"], bounds):
+        add_error("last_known_position", "must be [x, y] within the search area")
 
     minutes = mission["minutes_since_seen"]
     if not is_number(minutes) or minutes < 0:
@@ -126,15 +158,15 @@ def validate(mission: Mission) -> list[ValidationError]:
             add_error(f"{group}.{name}", f"must be one of {allowed}")
 
     destinations = mission["person"]["possible_destinations"]
-    if not isinstance(destinations, list) or not all(is_position(d) for d in destinations):
-        add_error("person.possible_destinations", "must be a list of [x, y] within the world")
+    if not isinstance(destinations, list) or not all(is_position(d, bounds) for d in destinations):
+        add_error("person.possible_destinations", "must be a list of [x, y] within the search area")
 
     if not isinstance(mission["person"]["notes"], str):
         add_error("person.notes", "must be text")
 
     drone = mission["drone"]
-    if not is_position(drone["start_position"]):
-        add_error("drone.start_position", f"must be [x, y] within {WORLD_MIN} to {WORLD_MAX}")
+    if not is_position(drone["start_position"], bounds):
+        add_error("drone.start_position", "must be [x, y] within the search area")
 
     for name in ["max_flight_minutes", "detection_range"]:
         value = drone[name]
@@ -142,7 +174,6 @@ def validate(mission: Mission) -> list[ValidationError]:
             add_error(f"drone.{name}", "must be a number greater than 0")
 
     return errors
-
 
 class MissionConfig:
     def __init__(self) -> None:
@@ -165,3 +196,9 @@ class MissionConfig:
 
     def to_dict(self) -> Mission:
         return self.data
+
+
+if __name__ == "__main__":
+    config = MissionConfig()
+    print("Inside: ", config.submit({"last_known_position": [150.0, -180.0]}))
+    print("Outside:", config.submit({"last_known_position": [300.0, 0.0]}))
