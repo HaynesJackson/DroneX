@@ -6,9 +6,6 @@ import math
 from typing import Any, TypedDict
 from probability_map import load_grid, GRID_PATH
 
-WORLD_MIN = 5.0 # not correct, test values
-WORLD_MAX = 5.0 # not correct
-
 class ValidationError(TypedDict):
     field: str
     message: str
@@ -97,9 +94,10 @@ def is_position(value: object, bounds) -> bool:
     y_max = bounds[3]
 
     # Must be inside the search area on both axes
-    if x < x_min or x > x_max:
+    # The upper edge belongs outside the grid, not to its last cell.
+    if x < x_min or x >= x_max:
         return False
-    if y < y_min or y > y_max:
+    if y < y_min or y >= y_max:
         return False
 
     return True

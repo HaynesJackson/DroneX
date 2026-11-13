@@ -17,6 +17,8 @@ WorldInfo {
     linear 0.5
     angular 0.5
   }
+  gpsCoordinateSystem "WGS84"
+  gpsReference 37.835788 -119.4911545 43.107821888255835
 }
 Viewpoint {
   orientation 0.14439956627841072 0.05857288668791579 -0.987784380420976 2.4865869141358417
@@ -65,7 +67,10 @@ Mavic2Pro {
       translation 0 0 -0.1
       rotation 0 1 0 1.5707963267948966
       name "ground distance"
-      lookupTable [ 0 0 0, 100 100 0 ]
+      lookupTable [
+        0 0 0
+        100 100 0
+      ]
     }
     Display {
       name "lidar display"

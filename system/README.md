@@ -39,6 +39,10 @@ Because of this, we brought in other python packages and directly interface with
 Everything is in python, except for the UI. Flask functions as the REST API as the gateway for controlling the robot
  and the webserver for serving the UI.
 
+The UI is at http://127.0.0.1:5000 after the drone controller starts. The map uses
+the GPS reference from `WorldInfo` with WGS84 GPS and ENU axes. Reload Webots after
+changing the world reference or map code to regenerate the terrain metadata.
+
 The webUI calls 2 endpoints on the flask server. One is for sending operator inputs to the drone, such as `go here` or `fly in this pattern`. 
 The second endpoint is polled every 100ms to get current flight information such as altitude and heading.
 

@@ -1,7 +1,7 @@
 """Search area for KR-03 (#100).
 Finds the area where the missing person could be."""
 
-from mission_config import WORLD_MIN, WORLD_MAX
+from mission_config import search_area_bounds
 
 
 def get_walk_speed(person, weather):
@@ -44,10 +44,12 @@ def make_search_area(mission):
         radius = 20
 
     # make a box around the circle, but keep it inside the map
-    x_min = max(WORLD_MIN, x - radius)
-    x_max = min(WORLD_MAX, x + radius)
-    y_min = max(WORLD_MIN, y - radius)
-    y_max = min(WORLD_MAX, y + radius)
+    # Use the same map edges as the probability cells and mission setup.
+    x_min, x_max, y_min, y_max = search_area_bounds()
+    x_min = max(x_min, x - radius)
+    x_max = min(x_max, x + radius)
+    y_min = max(y_min, y - radius)
+    y_max = min(y_max, y + radius)
 
     return {
         "center": [x, y],
