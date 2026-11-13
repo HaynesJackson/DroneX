@@ -38,7 +38,7 @@ class DroneState:
         self.detection_id = 0
         self.detection_pending = False
         self.detection_location = None
-        self.state.task_stack_depth = len(self.task_stack)
+        self.task_stack_depth = 0
 
         # Bumped each time a command is accepted, so the UI can confirm
         self.last_command_id = 0
@@ -62,4 +62,5 @@ class DroneState:
             "detection_id" : self.detection_id,
             "detection_location": self.detection_location,
             "detection_pending": self.detection_pending,
+            "task_stack_depth": self.task_stack_depth,
         }

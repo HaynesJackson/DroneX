@@ -89,6 +89,7 @@ class Mavic(Robot):
         waypoints = [[-30, 20], [-60, 20], [-60, 10], [-30, 5]]
         self.current_task = PatrolTask(waypoints)
         self.task_stack = []
+        self.state.task_stack_depth = len(self.task_stack)
 
         # Haiden addition: RF-DETR person detection
         self.person_detector = PersonDetector(self.camera, self.state)
