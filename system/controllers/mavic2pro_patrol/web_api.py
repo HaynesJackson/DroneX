@@ -14,7 +14,7 @@ from pyproj.exceptions import ProjError
 
 from search_area import make_search_area
 from coverage_grid import CoverageGrid
-from commands import COMMANDS
+from commands import COMMANDS, record_guidance
 
 # Flask
 app = Flask(__name__)
@@ -134,8 +134,10 @@ def post_command():
             and not drone.state.detection_pending):
         return jsonify({"status": "rejected", "error": "no detection is pending"}), 400
 
-    drone.pending_command = command
     drone.state.last_command_id += 1
+    command["command_id"] = drone.state.last_command_id
+    record_guidance(drone, command, "received", None, "Received, waiting for the drone.")
+    drone.pending_command = command
     return jsonify({"status": "accepted", "command_id": drone.state.last_command_id})
 
 @app.route("/coverage", methods=["GET"])
