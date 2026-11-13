@@ -12,7 +12,7 @@ import math
 from typing import Callable, TYPE_CHECKING
 
 from drone_state import MissionState
-from tasks import TransitTask
+from tasks import TransitTask, InvestigateTask
 
 if TYPE_CHECKING:
     from drone import Mavic
@@ -23,6 +23,15 @@ def handle_transit(drone: "Mavic", params):
     print("interrupt: transit to", target)
     drone.push_task(TransitTask(target))
 
+
+def handle_investigate(drone: "Mavic", params):
+    task = InvestigateTask(params["location"], params["radius"], params["timebox"])
+    print("interrupt: investigate", params["location"], "radius", params["radius"], "timebox", params["timebox"])
+    drone.push_task(task)
+    # Only switch from SEARCHING; never overwrite CONFIRMING or FOUND.
+    # drone.finish_current_task() switches back when the task ends.
+    if drone.state.mission_state == MissionState.SEARCHING:
+        drone.state.mission_state = MissionState.INVESTIGATING
 
 def handle_mission_config(drone: "Mavic", params):
     """Store the mission. Nothing flies it yet; that's a later PBI."""
@@ -69,6 +78,20 @@ def _validate_transit_params(params):
     return None
 
 
+def _validate_investigate_params(params):
+    location = params.get("location")
+    radius = params.get("radius")
+    timebox = params.get("timebox")
+    if (not isinstance(location, (list, tuple)) or len(location) != 2
+            or not all(_is_number(coord) for coord in location)):
+        return "investigate params.location must be an array of exactly two finite numbers"
+    if not _is_number(radius) or radius <= 0:
+        return "investigate params.radius must be a number greater than 0"
+    if not _is_number(timebox) or timebox <= 0:
+        return "investigate params.timebox must be a number of seconds greater than 0"
+    return None
+
+
 def _validate_mission_config_params(params):
     mission_id = params.get("mission_id")
     location = params.get("last_known_location")
@@ -97,6 +120,7 @@ class CommandDefinition:
 
 COMMANDS = {
     "transit": CommandDefinition(handle_transit, _validate_transit_params),
+    "investigate": CommandDefinition(handle_investigate, _validate_investigate_params),
     "mission_config": CommandDefinition(handle_mission_config, _validate_mission_config_params),
     "confirm_detection": CommandDefinition(handle_confirm_detection, _validate_no_params),
     "reject_detection": CommandDefinition(handle_reject_detection, _validate_no_params),

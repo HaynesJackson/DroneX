@@ -38,6 +38,20 @@ added or renamed there, update this document in the same change.
 - `confirming`: person detected, waiting for operator confirm/reject
 - `found`: operator confirmed the person
 
+`current_task` is the name of the task the drone is running (`patrol`,
+`transit`, `investigate`). `task_stack` lists the names of paused tasks, oldest
+first. An interrupt command (`transit`, `investigate`) pauses the current task
+onto `task_stack`. When the interrupt finishes, the paused task resumes from
+its saved progress. Example during an investigate:
+
+```
+"mission_state": "investigating",
+"current_task": "investigate",
+"task_stack": ["patrol"]
+```
+
+When the investigate finishes, the state returns to `"searching"`, `"patrol"`, `[]`.
+
 ### GET /map_geometry
 
 Returns the map reference, cell size, grid dimensions, and terrain/search bounds
@@ -213,6 +227,15 @@ string `type` and an object-valued `params` field. Command types and parameters
 are defined together in `system/controllers/mavic2pro_patrol/commands.py`:
 
 - `transit`: `params.coords` must be an array of exactly two finite numbers.
+  Interrupt: flies straight to the point, then resumes the previous task.
+- `investigate`: `params.location` must be an array of exactly two finite
+  numbers, `params.radius` (meters) must be greater than zero, and
+  `params.timebox` (seconds of simulation time) must be greater than zero.
+  Interrupt: flies to `location`, sweeps an outward spiral out to `radius`,
+  and ends when the spiral is complete or `timebox` expires, whichever comes
+  first. The timebox includes travel time. While it runs, `mission_state` is
+  `investigating`. Afterward the previous task resumes and `mission_state`
+  returns to `searching`.
 - `mission_config`: `params.mission_id` must be a non-empty string,
   `params.last_known_location` must contain finite numeric `x` and `y`, and
   `params.search_radius` must be greater than zero.
@@ -243,3 +266,19 @@ non-object `params`, or invalid command-specific parameters return HTTP 400:
 ```
 {"status": "rejected", "error": "transit params.coords must be an array of exactly two finite numbers"}
 ```
+
+Navigation commands (`transit`, `investigate`) sent before the mission has
+started (`mission_state` is `idle` or `ready`) return HTTP 409:
+
+```
+{"status": "rejected", "errors": [{"field": null, "message": "Navigation requires a started mission."}]}
+```
+
+Example investigate request:
+
+```
+{"type": "investigate", "params": {"location": [-45, 15], "radius": 10, "timebox": 60}}
+```
+
+Sending a second interrupt while one is running is currently accepted, and the
+new task stacks on top. Rejecting it is planned for the task-core PBI.
