@@ -59,7 +59,7 @@ def install_start(app, get_robot):
             return reject('Mission start is pending; wait for the controller.')
         incoming = request.get_json(silent=True)
         if (request.path == '/command' and isinstance(incoming, dict)
-                and incoming.get('type') == 'transit'
+                and incoming.get('type') in ('transit', 'investigate')
                 and robot.state.mission_state in (MissionState.IDLE, MissionState.READY)):
             return reject('Navigation requires a started mission.')
 

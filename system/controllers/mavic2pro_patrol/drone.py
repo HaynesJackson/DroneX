@@ -3,7 +3,7 @@ from controller import Robot
 from mission_config import MissionConfig
 from mission_start import MissionStart
 
-from drone_state import DroneState # Drone state PR4
+from drone_state import DroneState, MissionState # Drone state PR4
 from obstacle_avoidance import ObstacleAvoider
 from person_detection import PersonDetector
 from tasks import PatrolTask
@@ -142,6 +142,11 @@ class Mavic(Robot):
             finished = self.current_task
             self.current_task = self.task_stack.pop()   # resume
             print(f"{finished.name} done, resuming", self.current_task.name)
+            # Investigate is over: go back to SEARCHING, but never overwrite
+            # CONFIRMING or FOUND if a detection happened meanwhile.
+            if (finished.name == "investigate"
+                    and self.state.mission_state == MissionState.INVESTIGATING):
+                self.state.mission_state = MissionState.SEARCHING
 
     def steer_toward(self, target_xy):
         dx = target_xy[0] - self.current_pose[0]
