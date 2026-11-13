@@ -5,8 +5,8 @@
 import json
 import os
 import math
-from pyproj import Transformer
 import networkx as nx
+from map_coordinates import get_map_coordinates
 
 THIS_FOLDER = os.path.dirname(os.path.abspath(__file__))
 GRID_PATH = os.path.join(THIS_FOLDER, "..", "map_supervisor", "terrain_grid.json")
@@ -174,19 +174,11 @@ def probability_map(grid, reachable, budget):
 
 
 
-# About 111,320 m per degree of latitude
-def make_converter(origin_lat, origin_lon):
-    """pyproj converter from local meters (centered on world (0, 0)) to lat/lon."""
-
-    local_meters = f"+proj=aeqd +lat_0={origin_lat} +lon_0={origin_lon} +datum=WGS84 +units=m"
-    return Transformer.from_crs(local_meters, "EPSG:4326", always_xy=True)
-
-
 def cells_for_drawing(grid, probabilities):
     """List of cells with probability > 0, each with lat/lon corners, ready for Leaflet UI."""
     cells = []
     size = grid["cell_size"]
-    converter = make_converter(grid["origin_lat"], grid["origin_lon"])   # meters -> lat/lon
+    converter = get_map_coordinates()
 
     for row in range(grid["num_rows"]):
         for col in range(grid["num_cols"]):
@@ -201,16 +193,17 @@ def cells_for_drawing(grid, probabilities):
             east_x = west_x + size
             north_y = south_y + size
 
-            # same corners in lat/lon (pyproj returns lon first, then lat)
-            west, south = converter.transform(west_x, south_y)
-            east, north = converter.transform(east_x, north_y)
-
-            # Apeends bottom left and top right points of a cell and its probability 
+            # Keep all four corners so the UI cell lines up with the Webots cell.
+            corners = converter.outline({
+                "x_min": west_x, "x_max": east_x,
+                "y_min": south_y, "y_max": north_y,
+            })
             cells.append({
-                "south": south,
-                "west": west,
-                "north": north,
-                "east": east,
+                "south": min(corner[0] for corner in corners),
+                "west": min(corner[1] for corner in corners),
+                "north": max(corner[0] for corner in corners),
+                "east": max(corner[1] for corner in corners),
+                "corners": corners,
                 "probability": probability,
             })
     return cells

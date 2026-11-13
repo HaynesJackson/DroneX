@@ -13,6 +13,11 @@ with patch.dict(sys.modules,{'drone':stub}):web_api=importlib.import_module('web
 
 class StartAPI(unittest.TestCase):
     def setUp(self):
+        # These tests should not need a running Webots map supervisor.
+        grid={'origin_x':-20,'origin_y':-20,'cell_size':10,'num_rows':4,'num_cols':4,'labels':[[0]*4 for _ in range(4)]}
+        for module_name in ('mission_config','probability_map'):
+            grid_patch=patch(module_name+'.load_grid',return_value=grid)
+            grid_patch.start();self.addCleanup(grid_patch.stop)
         self.robot=SimpleNamespace(state=DroneState(),mission=MissionConfig(),pending_command=None)
         web_api.init(self.robot);self.client=web_api.app.test_client()
     def configure(self):self.assertEqual(self.client.post('/mission',json={}).status_code,200)
@@ -74,6 +79,10 @@ class StartController(unittest.TestCase):
         robot.pending_command=None;robot.time_step=8;robot.task_stack=[]
         robot.imu=Mock();robot.imu.getRollPitchYaw.return_value=[0,0,0]
         robot.gps=Mock();robot.gps.getValues.return_value=[0,0,2]
+        robot.gps.WGS84=1;robot.gps.getCoordinateSystem.return_value=0
+        robot.ground_sensor=Mock();robot.ground_sensor.getValue.return_value=10
+        robot.ground_sensor.getMaxValue.return_value=100
+        robot.target_altitude=None;robot.coverage=Mock()
         robot.gyro=Mock();robot.gyro.getValues.return_value=[0,0,0]
         robot.lidar=Mock();robot.obstacle_avoider=Mock();robot.obstacle_avoider.override.side_effect=lambda y,p:(y,p)
         robot.person_detector=Mock();robot.current_task=SimpleNamespace(name='patrol',step=Mock(return_value=(0,0,False)))

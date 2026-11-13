@@ -2,6 +2,7 @@ from controller import Supervisor
 from shapely.geometry import Point, Polygon, LineString, box
 import json
 import time
+from pathlib import Path
 
 supervisor = Supervisor()
 timestep = int(supervisor.getBasicTimeStep())
@@ -188,6 +189,28 @@ print("Trail boxes:", trail_count)
 
 
 # Save the grid for drone to load it
+controller_folder = Path(__file__).resolve().parent
+map_reference = None
+world_children = supervisor.getRoot().getField("children")
+for child_index in range(world_children.getCount()):
+    world_node = world_children.getMFNode(child_index)
+    if world_node.getTypeName() == "WorldInfo":
+        # Read the same reference that the drone's GPS is using.
+        latitude, longitude, altitude = world_node.getField("gpsReference").getSFVec3f()
+        gps_coordinate_system = world_node.getField("gpsCoordinateSystem").getSFString()
+        world_axes = world_node.getField("coordinateSystem").getSFString()
+        utm_zone = min(60, int((longitude + 180) // 6) + 1)
+        projection_code = (32600 if latitude >= 0 else 32700) + utm_zone
+        map_reference = {
+            "crs": f"EPSG:{projection_code}",
+            "world_origin_latitude": latitude,
+            "world_origin_longitude": longitude,
+            "world_origin_altitude": altitude,
+            "gps_coordinate_system": gps_coordinate_system,
+            "world_axes": world_axes,
+        }
+        break
+
 grid_data = {
     "origin_x": floor_position[0],   # terrain corner in world meters
     "origin_y": floor_position[1],
@@ -196,30 +219,31 @@ grid_data = {
     "num_cols": num_cols,
     "labels": labels,                # labels[row][col]: 0 grass, 1 forest, 2 water, 3 trail
     "created_at": time.time(),       # when this file was written (seconds)
+    "map_reference": map_reference,
+    "terrain_bounds": {
+        "x_min": floor_position[0],
+        "x_max": floor_position[0] + width_m,
+        "y_min": floor_position[1],
+        "y_max": floor_position[1] + height_m,
+    },
+    "search_bounds": {
+        "x_min": floor_position[0],
+        "x_max": floor_position[0] + num_cols * CELL_SIZE,
+        "y_min": floor_position[1],
+        "y_max": floor_position[1] + num_rows * CELL_SIZE,
+    },
 }
 
-with open("terrain_grid.json", "w") as grid_file:
+# Write beside this controller so both controllers find the same file.
+grid_path = controller_folder / "terrain_grid.json"
+temporary_grid_path = controller_folder / "terrain_grid.tmp"
+with temporary_grid_path.open("w", encoding="utf-8") as grid_file:
     json.dump(grid_data, grid_file)
+temporary_grid_path.replace(grid_path)
 print("Saved terrain_grid.json")
 
 
 # Keep the controller alive so webots doesn't complain
 while supervisor.step(timestep) != -1:
-    
+
     pass
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    

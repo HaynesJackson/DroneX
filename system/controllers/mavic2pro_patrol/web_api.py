@@ -7,7 +7,9 @@ from flask import Flask, Response, jsonify, request, render_template
 from flask_cors import CORS
 from drone import Mavic
 from drone_state import MissionState
-from probability_map import build_from_mission
+from probability_map import build_from_mission, load_grid, GRID_PATH
+from map_coordinates import map_geometry
+from pyproj.exceptions import ProjError
 
 
 from search_area import make_search_area
@@ -67,6 +69,17 @@ def handle_ui():
 def get_state():
     """Return the current drone state as JSON."""
     return jsonify(get_robot().state.to_dict())
+
+
+@app.route("/map_geometry", methods=["GET"])
+def get_map_geometry():
+    """Send the terrain and search grid outlines to the UI."""
+    try:
+        return jsonify(map_geometry(load_grid(GRID_PATH)))
+    except (OSError, ValueError, KeyError, TypeError, ProjError):
+        return jsonify({
+            "error": "Map coordinates did not load correctly. Please reload Webots to update the map."
+        }), 503
 
 
 @app.route("/camera/stream", methods=["GET"])
