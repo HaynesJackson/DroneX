@@ -188,13 +188,15 @@ def post_mission():
     # and stores it on the robot. If the LKP is in water, replies with an error instead.
     try:
         probability_grid = build_from_mission(robot.mission.to_dict())
-        robot.cell_waypoints = probability_grid.pop("cell_waypoints")
+        robot.cell_waypoints_wgs84 = probability_grid.pop("cell_waypoints")
+        robot.cell_waypoints = probability_grid.pop("cell_waypoints_local")
         robot.probability_grid = probability_grid
     except ValueError as error:
         # Building the probability grid failed (LKP in water or off the map)
         # clear the old map set state to IDLE and return reject
         robot.probability_grid = None
         robot.cell_waypoints = None
+        robot.cell_waypoints_wgs84 = None
         robot.state.mission_state = MissionState.IDLE
         return jsonify({
             "status": "rejected",
@@ -230,12 +232,15 @@ def get_cell_waypoints():
     if robot.cell_waypoints is None or robot.probability_grid is None:
         return jsonify({"status": "not_ready"}), 404
     return jsonify({
-        "origin_x": robot.probability_grid["origin_x"],
-        "origin_y": robot.probability_grid["origin_y"],
+        "coordinate_system": "WGS84",
+        "coordinate_order": ["latitude", "longitude"],
         "cell_size": robot.probability_grid["cell_size"],
         "num_rows": robot.probability_grid["num_rows"],
         "num_cols": robot.probability_grid["num_cols"],
-        "cell_waypoints": robot.cell_waypoints,
+        "cell_waypoints": robot.cell_waypoints_wgs84,
+        "navigation_coordinate_system": "Webots ENU meters",
+        "navigation_coordinate_order": ["x", "y"],
+        "navigation_cell_waypoints": robot.cell_waypoints,
     })
 
 

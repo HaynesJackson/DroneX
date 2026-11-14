@@ -28,10 +28,12 @@
 Each nonzero-probability cell is converted into a latitude/longitude rectangle (pyproj) for the frontend to draw on Leaflet.
 
 ## Cell center waypoints
-After the first valid probability map is built, the system calculates one center point for every terrain cell, including cells that are unreachable or water. The point for `[row][col]` is `[origin_x + (col + 0.5) * cell_size, origin_y + (row + 0.5) * cell_size]`, in Webots world meters. The resulting `cell_waypoints` matrix uses the same row/column indexing as `labels` and `probabilities`.
+After the first valid probability map is built, the system calculates one center point for every terrain cell, including cells that are unreachable or water. It keeps two row-major matrices with the same indices as `labels` and `probabilities`:
 
-The matrix is saved in `terrain_grid.json` the first time it is needed, then reused by later probability map builds. A mission submission places it on `robot.cell_waypoints` for controller navigation code. `GET /cell_waypoints` returns the matrix and grid metadata after a valid mission has been accepted; it returns 404 before then.
+- `cell_waypoints_local`: `[x, y]` in Webots ENU meters, calculated from the grid origin and cell size. `robot.cell_waypoints` provides this form to flight navigation.
+- `cell_waypoints_wgs84`: `[latitude, longitude]`, transformed from each local center using the map reference. `robot.cell_waypoints_wgs84` provides this form to geographic clients.
 
+Both matrices are saved in `terrain_grid.json` the first time they are needed, then reused by later probability map builds. The `GET /cell_waypoints` endpoint returns both coordinate forms, their axis order, and the grid dimensions after a valid mission has been accepted; it returns 404 before then.
 
 
 ## Running pipeline: 
