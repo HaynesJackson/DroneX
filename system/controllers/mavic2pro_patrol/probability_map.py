@@ -60,6 +60,56 @@ def load_grid(path):
     with open(path) as grid_file:
         return json.load(grid_file)
 
+
+def _is_valid_cell_waypoints(grid, waypoints):
+    """Check that saved world-coordinate waypoints match the terrain grid."""
+    if not isinstance(waypoints, list) or len(waypoints) != grid["num_rows"]:
+        return False
+
+    for row in waypoints:
+        if not isinstance(row, list) or len(row) != grid["num_cols"]:
+            return False
+        for point in row:
+            if (not isinstance(point, list) or len(point) != 2
+                    or any(isinstance(value, bool)
+                           or not isinstance(value, (int, float))
+                           or not math.isfinite(value)
+                           for value in point)):
+                return False
+    return True
+
+
+def ensure_cell_waypoints(grid, path=GRID_PATH):
+    """Return one world-coordinate center per cell, persisting it on first use.
+
+    The row/column layout matches labels and probabilities; row 0 is the
+    southernmost row. Stored points are [x, y] in world meters.
+    """
+    saved = grid.get("cell_waypoints")
+    if _is_valid_cell_waypoints(grid, saved):
+        return saved
+
+    origin_x = grid["origin_x"]
+    origin_y = grid["origin_y"]
+    size = grid["cell_size"]
+    waypoints = [
+        [
+            [origin_x + (col + 0.5) * size,
+             origin_y + (row + 0.5) * size]
+            for col in range(grid["num_cols"])
+        ]
+        for row in range(grid["num_rows"])
+    ]
+
+    # Persist once alongside the static terrain labels. Repeated probability
+    # map builds and GET refreshes can reuse this data without recalculating it.
+    grid["cell_waypoints"] = waypoints
+    temporary_path = path + ".tmp"
+    with open(temporary_path, "w") as grid_file:
+        json.dump(grid, grid_file)
+    os.replace(temporary_path, path)
+    return waypoints
+
 # Accessibility map: same 2D grid as labels, but each cell holds its walking cost (None = impassable)
 # Label: terrain type of every cell
 def build_accessibility_map(labels):
@@ -223,6 +273,7 @@ def build_from_mission(mission):
     )
     reachable = reachable_area(grid, cost_map, mission["last_known_position"], budget)
     probabilities = probability_map(grid, reachable, budget)
+    cell_waypoints = ensure_cell_waypoints(grid)
 
     return {
         "origin_x": grid["origin_x"],
@@ -231,6 +282,7 @@ def build_from_mission(mission):
         "num_rows": grid["num_rows"],
         "num_cols": grid["num_cols"],
         "probabilities": probabilities,   # probabilities[row][col], row 0 = south
+        "cell_waypoints": cell_waypoints, # [row][col] = [world_x, world_y]
     }
 
 

@@ -187,11 +187,14 @@ def post_mission():
     # builds the probability map from the accepted mission
     # and stores it on the robot. If the LKP is in water, replies with an error instead.
     try:
-        robot.probability_grid = build_from_mission(robot.mission.to_dict())
+        probability_grid = build_from_mission(robot.mission.to_dict())
+        robot.cell_waypoints = probability_grid.pop("cell_waypoints")
+        robot.probability_grid = probability_grid
     except ValueError as error:
         # Building the probability grid failed (LKP in water or off the map)
         # clear the old map set state to IDLE and return reject
         robot.probability_grid = None
+        robot.cell_waypoints = None
         robot.state.mission_state = MissionState.IDLE
         return jsonify({
             "status": "rejected",
@@ -218,6 +221,24 @@ def get_probability_map():
     if robot.probability_grid is None:
         return jsonify({"status": "not_ready"}), 404
     return jsonify(robot.probability_grid)
+
+
+@app.route("/cell_waypoints", methods=["GET"])
+def get_cell_waypoints():
+    """Return the saved center point for every terrain cell."""
+    robot = get_robot()
+    if robot.cell_waypoints is None or robot.probability_grid is None:
+        return jsonify({"status": "not_ready"}), 404
+    return jsonify({
+        "origin_x": robot.probability_grid["origin_x"],
+        "origin_y": robot.probability_grid["origin_y"],
+        "cell_size": robot.probability_grid["cell_size"],
+        "num_rows": robot.probability_grid["num_rows"],
+        "num_cols": robot.probability_grid["num_cols"],
+        "cell_waypoints": robot.cell_waypoints,
+    })
+
+
 @app.route("/search_area", methods=["GET"])
 def get_search_area():
     """Send the search area to the UI."""
