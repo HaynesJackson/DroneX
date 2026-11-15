@@ -8,6 +8,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'system/controllers/ma
 from drone_state import DroneState,MissionState
 from mission_config import MissionConfig
 from mission_start import MissionStart,control_for
+from tasks import ProbabilitySearch
 stub=ModuleType('drone');stub.Mavic=type('Mavic',(),{})
 with patch.dict(sys.modules,{'drone':stub}):web_api=importlib.import_module('web_api')
 
@@ -18,6 +19,10 @@ class StartAPI(unittest.TestCase):
         for module_name in ('mission_config','probability_map'):
             grid_patch=patch(module_name+'.load_grid',return_value=grid)
             grid_patch.start();self.addCleanup(grid_patch.stop)
+        local=[[[(-15+10*c),(-15+10*r)] for c in range(4)] for r in range(4)]
+        geographic=[[[37.0,-119.0] for c in range(4)] for r in range(4)]
+        waypoint_patch=patch('probability_map.ensure_cell_waypoints',return_value={'local':local,'wgs84':geographic})
+        waypoint_patch.start();self.addCleanup(waypoint_patch.stop)
         self.robot=SimpleNamespace(state=DroneState(),mission=MissionConfig(),pending_command=None)
         web_api.init(self.robot);self.client=web_api.app.test_client()
     def configure(self):self.assertEqual(self.client.post('/mission',json={}).status_code,200)
@@ -28,6 +33,10 @@ class StartAPI(unittest.TestCase):
         self.assertTrue(self.client.get('/mission').json['start_pending'])
         with control_for(self.robot).lock:control_for(self.robot).consume(self.robot)
         self.assertEqual(self.robot.state.mission_state,MissionState.SEARCHING)
+        self.assertIsInstance(self.robot.current_task,ProbabilitySearch)
+        self.robot.steer_toward=Mock(return_value=(0.2,-0.5,False))
+        self.robot.current_task.step(self.robot)
+        self.robot.steer_toward.assert_called_once_with([5,5])
         self.assertFalse(self.client.get('/mission').json['start_pending'])
     def test_nonready_states_rejected_without_mutation(self):
         for state in MissionState:
@@ -77,6 +86,8 @@ class StartController(unittest.TestCase):
             module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         robot=module.Mavic.__new__(module.Mavic);robot.state=DroneState();robot.mission_start=MissionStart()
         robot.pending_command=None;robot.time_step=8;robot.task_stack=[]
+        robot.probability_grid={'probabilities':[[1.0]]};robot.cell_waypoints=[[[20,10]]]
+        robot.search_plan=None;robot.steer_toward=Mock(return_value=(0.2,-0.5,False))
         robot.imu=Mock();robot.imu.getRollPitchYaw.return_value=[0,0,0]
         robot.gps=Mock();robot.gps.getValues.return_value=[0,0,2]
         robot.gps.WGS84=1;robot.gps.getCoordinateSystem.return_value=0
@@ -85,7 +96,7 @@ class StartController(unittest.TestCase):
         robot.target_altitude=None;robot.coverage=Mock()
         robot.gyro=Mock();robot.gyro.getValues.return_value=[0,0,0]
         robot.lidar=Mock();robot.obstacle_avoider=Mock();robot.obstacle_avoider.override.side_effect=lambda y,p:(y,p)
-        robot.person_detector=Mock();robot.current_task=SimpleNamespace(name='patrol',step=Mock(return_value=(0,0,False)))
+        robot.person_detector=Mock();robot.current_task=None
         motors=[Mock() for _ in range(4)];robot.front_left_motor,robot.front_right_motor,robot.rear_left_motor,robot.rear_right_motor=motors
         count=0;robot.getTime=lambda:float(count)
         def step(_):
@@ -93,11 +104,14 @@ class StartController(unittest.TestCase):
             count+=1
             if count==2:robot.state.mission_state=MissionState.READY
             if count==3:
-                self.assertEqual(robot.current_task.step.call_count,0)
+                self.assertIsNone(robot.current_task)
+                robot.steer_toward.assert_not_called()
                 self.assertTrue(all(m.setVelocity.call_args.args==(0,) for m in motors))
                 robot.mission_start.request(robot)
             return -1 if count==4 else 0
         robot.step=step;robot.run()
         self.assertEqual(robot.state.mission_state,MissionState.SEARCHING)
-        self.assertEqual(robot.current_task.step.call_count,1);self.assertEqual(robot.person_detector.update.call_count,1)
+        self.assertIsInstance(robot.current_task,ProbabilitySearch)
+        robot.steer_toward.assert_called_once_with([20,10])
+        self.assertEqual(robot.person_detector.update.call_count,1)
         self.assertNotEqual(motors[0].setVelocity.call_args.args,(0,))

@@ -2,5 +2,6 @@ from .base import Task
 from .patrol import PatrolTask
 from .transit import TransitTask
 from .investigate import InvestigateTask
+from .probability_search import ProbabilitySearch
 
-__all__ = ["Task", "PatrolTask", "TransitTask", "InvestigateTask"]
+__all__ = ["Task", "PatrolTask", "TransitTask", "InvestigateTask", "ProbabilitySearch"]

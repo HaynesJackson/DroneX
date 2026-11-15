@@ -1,8 +1,10 @@
-"""PBI #67 only: ready-state admission and controller-thread Start."""
+"""Ready-state admission and controller-thread Start for the probability search."""
 from threading import RLock
 from urllib.parse import urlsplit
 from flask import g, jsonify, request
 from drone_state import MissionState
+from search_plan import search_plan
+from tasks import ProbabilitySearch
 
 
 class MissionStart:
@@ -13,6 +15,8 @@ class MissionStart:
     def request(self, robot):
         if robot.state.mission_state != MissionState.READY:
             return 'Mission must be ready before starting.'
+        if robot.probability_grid is None or robot.cell_waypoints is None:
+            return 'Mission probability map and cell waypoints must be ready before starting.'
         if self.pending:
             return 'Mission start is already pending.'
         if robot.pending_command is not None:
@@ -25,6 +29,10 @@ class MissionStart:
         if self.pending:
             self.pending = False
             if robot.state.mission_state == MissionState.READY:
+                # Build the search on the controller thread after the map is ready
+                robot.search_plan = search_plan(robot.probability_grid['probabilities'])
+                robot.current_task = ProbabilitySearch(robot.search_plan, robot.cell_waypoints)
+                robot.task_stack = []
                 robot.state.mission_state = MissionState.SEARCHING
 
 
