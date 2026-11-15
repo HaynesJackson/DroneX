@@ -47,6 +47,9 @@ class DroneState:
         # Bumped each time a command is accepted, so the UI can confirm
         self.last_command_id = 0
 
+        # See HTTP interface
+        self.last_guidance = None
+
     def to_dict(self):
         """Convert to plain types so it can be sent as JSON."""
         return {
@@ -69,4 +72,5 @@ class DroneState:
             "task_stack_depth": self.task_stack_depth,
             "battery_percent": round(self.battery_percent, 1),
             "low_battery": self.low_battery,
+            "last_guidance": self.last_guidance,
         }

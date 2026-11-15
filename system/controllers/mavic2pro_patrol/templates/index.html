@@ -374,6 +374,23 @@
                                         Mission information may be outdated.
                                     </p>
                             <p><span class="font-medium">LKP:</span> (<span x-text="form.last_known_position_x || '0'"></span>, <span x-text="form.last_known_position_y || '0'"></span>)</p>
+                            <!-- PBI #74: guidance feedback (see HTTP interface) -->
+                            <template x-if="lastGuidance">
+                                <div class="pt-1 mt-1 border-t border-gray-200">
+                                    <p><span class="font-medium">Last command:</span>
+                                        <span x-text="'#' + lastGuidance.command_id + ' ' + lastGuidance.type"></span>
+                                        <span class="font-semibold"
+                                              :class="{
+                                                  'text-yellow-600': lastGuidance.status === 'received',
+                                                  'text-green-600': lastGuidance.outcome === 'plan_updated',
+                                                  'text-gray-500': lastGuidance.outcome === 'no_change',
+                                                  'text-red-600': lastGuidance.outcome === 'failed',
+                                              }"
+                                              x-text="'· ' + ({ plan_updated: 'Plan updated', no_change: 'No change', failed: 'Failed' }[lastGuidance.outcome] || 'Received')"></span>
+                                    </p>
+                                    <p class="text-gray-600" x-text="lastGuidance.message"></p>
+                                </div>
+                            </template>
                         </div>
                     </div>
 
@@ -487,6 +504,7 @@
                             controllerStatus: 'connecting',
                             controllerMessage: 'Checking controller...',
                             lastSimTick: null,
+                            lastGuidance: null,
                             lastSimTickAt: null,
                             lastControllerResponseAt: null,
                             firstConnectionFailureAt: null,
@@ -592,6 +610,7 @@
                                     const now = performance.now();
                                     this.lastControllerResponseAt = now;
                                     this.firstConnectionFailureAt = null;
+                                    this.lastGuidance = data.last_guidance || null;
 
                                     if (this.lastSimTick === null) {
                                         this.lastSimTick = data.sim_tick;
