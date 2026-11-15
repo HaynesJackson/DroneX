@@ -178,6 +178,7 @@ class Mavic(Robot):
             try:
                 x_pos, y_pos, altitude = self.read_position()
             except (OSError, ValueError, KeyError, TypeError, ProjError):
+                self.state.position_valid = False
                 # Wait for the map supervisor instead of flying with the wrong coordinates
                 for motor in (self.front_left_motor, self.front_right_motor,
                               self.rear_left_motor, self.rear_right_motor):
@@ -202,6 +203,7 @@ class Mavic(Robot):
 
             # Publish sensor readings into the shared state.
             self.state.position = [x_pos, y_pos, altitude]
+            self.state.position_valid = True
             self.state.heading = yaw
             self.state.altitude = altitude
 
