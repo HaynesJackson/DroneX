@@ -97,7 +97,6 @@ class Mavic(Robot):
         waypoints = [[-30, 20], [-60, 20], [-60, 10], [-30, 5]]
         self.current_task = PatrolTask(waypoints)
         self.task_stack = []
-        self.state.task_stack_depth = len(self.task_stack)
 
         # Haiden addition: RF-DETR person detection
         self.person_detector = PersonDetector(self.camera, self.state)
@@ -227,6 +226,9 @@ class Mavic(Robot):
                     self.pending_command = None
                     if active:
                         commands.dispatch(self, cmd)
+                    else:
+                        commands.record_guidance(self, cmd, "processed", commands.NO_CHANGE,
+                                                 "Mission not active, command ignored.")
             if not active:
                 for motor in (self.front_left_motor, self.front_right_motor,
                               self.rear_left_motor, self.rear_right_motor):
@@ -247,6 +249,7 @@ class Mavic(Robot):
             # Publish task names (task objects aren't JSON-serializable)
             self.state.current_task = self.current_task.name
             self.state.task_stack = [task.name for task in self.task_stack]
+            self.state.task_stack_depth = len(self.task_stack)
 
             # Obstacle avoidance overrides the task's steering while blocked
             yaw_disturbance, pitch_disturbance = self.obstacle_avoider.override(yaw_disturbance, pitch_disturbance)

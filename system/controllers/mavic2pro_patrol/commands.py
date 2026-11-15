@@ -18,20 +18,54 @@ if TYPE_CHECKING:
     from drone import Mavic
 
 
+PLAN_UPDATED = "plan_updated"
+NO_CHANGE = "no_change"
+FAILED = "failed"
+
+
+def _fmt_xy(xy):
+    return f"({xy[0]:g}, {xy[1]:g})"
+
+
 def handle_transit(drone: "Mavic", params):
     target = params["coords"]
+    x, y = drone.current_pose[0], drone.current_pose[1]
+    if abs(target[0] - x) < drone.target_precision and abs(target[1] - y) < drone.target_precision:
+        return NO_CHANGE, f"Already at {_fmt_xy(target)}."
     print("interrupt: transit to", target)
     drone.push_task(TransitTask(target))
+    return PLAN_UPDATED, f"Flying to {_fmt_xy(target)}. Search paused, resumes after."
+
+
+def _area_already_searched(coverage, center, radius):
+    """True if every coverage cell inside the circle is swept.
+    False if any is unseen, or if the circle misses the grid entirely."""
+    found_cell = False
+    for r in range(coverage.rows):
+        for c in range(coverage.cols):
+            cx = coverage.x_start + (c + 0.5) * coverage.cell_size
+            cy = coverage.y_start + (r + 0.5) * coverage.cell_size
+            if (cx - center[0]) ** 2 + (cy - center[1]) ** 2 <= radius ** 2:
+                found_cell = True
+                if coverage.cells[r][c] != "swept":
+                    return False
+    return found_cell
 
 
 def handle_investigate(drone: "Mavic", params):
-    task = InvestigateTask(params["location"], params["radius"], params["timebox"])
-    print("interrupt: investigate", params["location"], "radius", params["radius"], "timebox", params["timebox"])
+    location, radius, timebox = params["location"], params["radius"], params["timebox"]
+    if _area_already_searched(drone.coverage, location, radius):
+        return NO_CHANGE, f"Area around {_fmt_xy(location)} already searched, no change."
+    task = InvestigateTask(location, radius, timebox)
+    print("interrupt: investigate", location, "radius", radius, "timebox", timebox)
     drone.push_task(task)
     # Only switch from SEARCHING; never overwrite CONFIRMING or FOUND.
     # drone.finish_current_task() switches back when the task ends.
     if drone.state.mission_state == MissionState.SEARCHING:
         drone.state.mission_state = MissionState.INVESTIGATING
+    return PLAN_UPDATED, (f"Investigating {_fmt_xy(location)}, radius {radius:g} m, "
+                          f"up to {timebox:g} s. Search paused.")
+
 
 def handle_mission_config(drone: "Mavic", params):
     """Store the mission. Nothing flies it yet; that's a later PBI."""
@@ -42,22 +76,27 @@ def handle_mission_config(drone: "Mavic", params):
         "search_radius": params["search_radius"],
     }
     print("mission configured:", drone.state.mission["mission_id"])
+    return PLAN_UPDATED, "Mission stored."
+
 
 def handle_confirm_detection(drone, params):
     if not drone.state.detection_pending:
-        return
+        return NO_CHANGE, "No detection pending."
     drone.state.detection_pending = False
     drone.state.mission_state = MissionState.FOUND
     print("person confirmed at", drone.state.detection_location)
+    return PLAN_UPDATED, "Person confirmed. Mission marked found."
+
 
 def handle_reject_detection(drone, params):
     if not drone.state.detection_pending:
-        return
+        return NO_CHANGE, "No detection pending."
     drone.state.detection_pending = False
     drone.state.person_detected = False
     drone.state.mission_state = MissionState.SEARCHING
     drone.person_detector.snooze(drone.getTime())   # don't re-alert on the same person right away
     print("detection rejected, resuming search")
+    return PLAN_UPDATED, "Detection rejected. Search resumed."
 
 
 def _is_number(value):
@@ -144,7 +183,21 @@ def dispatch(drone: "Mavic", command):
         print("unknown command type:", command_type)
         return
     try:
-        definition.handler(drone, command.get("params", {})) # Execute the command handler
+        outcome, message = definition.handler(drone, command.get("params", {}))
+        status = "processed"
     except Exception as error:
         # Backstop: a bug in any handler must never kill the control loop
-        print(f"command {command.get('type')} failed: {error}")
+        print(f"command {command_type} failed: {error}")
+        status, outcome, message = FAILED, FAILED, f"{command_type} failed: {error}"
+    record_guidance(drone, command, status, outcome, message)
+
+
+def record_guidance(drone: "Mavic", command, status, outcome, message):
+    """Publish a command's result to /state as last_guidance."""
+    drone.state.last_guidance = {
+        "command_id": command.get("command_id"),
+        "type": command.get("type"),
+        "status": status,
+        "outcome": outcome,
+        "message": message,
+    }

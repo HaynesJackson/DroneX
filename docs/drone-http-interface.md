@@ -21,7 +21,8 @@ Returns current drone state.
   "detection_id": 0,
   "detection_location": null,
   "detection_pending": false,
-  "last_command_id": 0
+  "last_command_id": 0,
+  "last_guidance": null
 }
 ```
 
@@ -238,6 +239,7 @@ are defined together in `system/controllers/mavic2pro_patrol/commands.py`:
 
 - `transit`: `params.coords` must be an array of exactly two finite numbers.
   Interrupt: flies straight to the point, then resumes the previous task.
+  Guidance: `plan_updated`, or `no_change` if the drone is already there.
 - `investigate`: `params.location` must be an array of exactly two finite
   numbers, `params.radius` (meters) must be greater than zero, and
   `params.timebox` (seconds of simulation time) must be greater than zero.
@@ -245,12 +247,21 @@ are defined together in `system/controllers/mavic2pro_patrol/commands.py`:
   and ends when the spiral is complete or `timebox` expires, whichever comes
   first. The timebox includes travel time. While it runs, `mission_state` is
   `investigating`. Afterward the previous task resumes and `mission_state`
-  returns to `searching`.
+  returns to `searching`. Guidance: `plan_updated`, or `no_change` (no task
+  pushed) if every coverage cell inside the radius is already swept.
 - `mission_config`: `params.mission_id` must be a non-empty string,
   `params.last_known_location` must contain finite numeric `x` and `y`, and
-  `params.search_radius` must be greater than zero.
-- `confirm_detection` and `reject_detection`: no command-specific parameters
-  are required. Either is accepted only while a detection is pending.
+  `params.search_radius` must be greater than zero. Stores the mission in
+  `/state.mission`; the drone does not fly it yet. Guidance: `plan_updated`.
+- `confirm_detection`: no params. Accepted only while a detection is pending.
+  Sets `mission_state` to `found` and clears `detection_pending`.
+  Guidance: `plan_updated`, or `no_change` if the detection was already
+  handled by the time the drone runs it.
+- `reject_detection`: no params. Accepted only while a detection is pending.
+  Clears the detection, sets `mission_state` back to `searching`, and snoozes
+  the detector so it doesn't re-alert on the same person right away.
+  Guidance: `plan_updated`, or `no_change` if the detection was already
+  handled by the time the drone runs it.
 
 Example request:
 
@@ -268,7 +279,8 @@ Returns:
 only for accepted commands; a rejected request does not change the pending
 command or `last_command_id`. The ID does not indicate that the controller has
 started or completed the command. `/state.last_command_id` reports the latest
-accepted command ID.
+accepted command ID. To see what the drone did with it, read
+`/state.last_guidance` (see below).
 
 Invalid JSON, a non-object body, unknown or missing type, missing or
 non-object `params`, or invalid command-specific parameters return HTTP 400:
@@ -292,3 +304,27 @@ Example investigate request:
 
 Sending a second interrupt while one is running is currently accepted, and the
 new task stacks on top. Rejecting it is planned for the task-core PBI.
+
+#### Guidance feedback: `/state.last_guidance`
+
+Reports what the drone did with the most recent accepted command (`null`
+until the first one):
+
+```
+"last_guidance": {
+  "command_id": 7,
+  "type": "investigate",
+  "status": "processed",
+  "outcome": "plan_updated",
+  "message": "Investigating (-45, 15), radius 10 m, up to 60 s. Search paused."
+}
+```
+
+- `command_id`: matches the ID returned by `POST /command`.
+- `status`: `received` (accepted, not yet run), then `processed`, or `failed`
+  if the handler raised an error. The `POST /command` response has already
+  been sent by then, so a crash shows up here, not as an HTTP code.
+- `outcome`: `null` while `received`, then `plan_updated`, `no_change`, or
+  `failed`. Each command's possible outcomes are listed above. Any command that
+  arrives after the mission stops being active gets `no_change`.
+- `message`: a sentence for the operator.
