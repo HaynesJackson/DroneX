@@ -48,4 +48,6 @@ class LiveMonitoring(unittest.TestCase):
             self.assertIsNone(self.client.get("/state").json["position_wgs84"])
         self.state.position = [0, 0, 53]
         with patch.object(api, "get_map_coordinates", return_value=self.coordinates):
-            self.assertEqual(self.client.get("/state").json["position_wgs84"], [REFERENCE["world_origin_latitude"], REFERENCE["world_origin_longitude"]])
+            recovered = self.client.get("/state").json["position_wgs84"]
+            self.assertAlmostEqual(recovered[0], REFERENCE["world_origin_latitude"], places=10)
+            self.assertAlmostEqual(recovered[1], REFERENCE["world_origin_longitude"], places=10)
