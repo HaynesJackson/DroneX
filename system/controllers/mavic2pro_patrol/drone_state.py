@@ -40,6 +40,10 @@ class DroneState:
         self.detection_location = None
         self.task_stack_depth = 0
 
+        # KR-07 (#96): battery
+        self.battery_percent = 100
+        self.low_battery = False
+
         # Bumped each time a command is accepted, so the UI can confirm
         self.last_command_id = 0
 
@@ -63,4 +67,6 @@ class DroneState:
             "detection_location": self.detection_location,
             "detection_pending": self.detection_pending,
             "task_stack_depth": self.task_stack_depth,
+            "battery_percent": round(self.battery_percent, 1),
+            "low_battery": self.low_battery,
         }
