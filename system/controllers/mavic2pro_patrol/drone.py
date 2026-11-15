@@ -44,6 +44,10 @@ class Mavic(Robot):
         self.mission_start = MissionStart()
 
         self.probability_grid = None   # set when a mission is submitted
+        # Row-major [row][col] Webots ENU meter centers for flight navigation.
+        self.cell_waypoints = None
+        # Same centers as WGS84 [latitude, longitude] for geographic clients.
+        self.cell_waypoints_wgs84 = None
 
         # Get and enable devices.
         self.camera = self.getDevice("camera")

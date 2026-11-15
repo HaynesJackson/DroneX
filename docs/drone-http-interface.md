@@ -59,6 +59,16 @@ in Webots meters. `terrain_outline` contains four [latitude, longitude] corners
 for the UI map. Missing, invalid, or outdated map metadata returns 503 with an
 `error` message; reload Webots to regenerate it.
 
+### GET /cell_waypoints
+
+Returns one center point for every probability grid cell after a valid mission
+has been accepted. `cell_waypoints` uses WGS84 `[latitude, longitude]` pairs
+for geographic clients. `navigation_cell_waypoints` contains the same points
+in Webots ENU `[x, y]` meters for flight navigation. Both are row-major and
+indexed like the terrain labels and probability grid. The response includes
+the coordinate systems, axis orders, cell size, and grid dimensions. Before a
+valid mission is accepted, the endpoint returns 404.
+
 ### GET /camera/stream
 
 Returns a continuous MJPEG stream containing the

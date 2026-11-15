@@ -60,6 +60,81 @@ def load_grid(path):
     with open(path) as grid_file:
         return json.load(grid_file)
 
+
+def _is_valid_cell_waypoints(grid, waypoints, geographic=False):
+    """Check that saved waypoints match the grid and their coordinate system."""
+    if not isinstance(waypoints, list) or len(waypoints) != grid["num_rows"]:
+        return False
+
+    for row in waypoints:
+        if not isinstance(row, list) or len(row) != grid["num_cols"]:
+            return False
+        for point in row:
+            if (not isinstance(point, list) or len(point) != 2
+                    or any(isinstance(value, bool)
+                           or not isinstance(value, (int, float))
+                           or not math.isfinite(value)
+                           for value in point)):
+                return False
+            if geographic and not (-90 <= point[0] <= 90 and -180 <= point[1] <= 180):
+                return False
+    return True
+
+
+def ensure_cell_waypoints(grid, path=GRID_PATH):
+    """Return local and WGS84 centers for every cell, persisting them once.
+
+    The row/column layout matches labels and probabilities; row 0 is the
+    southernmost row. Local points are [x, y] in webots meters; geographic
+    points are [latitude, longitude], matching mapcoordinates and leaflet.
+    """
+    dirty = False
+    local_waypoints = grid.get("cell_waypoints_local")
+
+    # Migrate the first version of this feature, which saved local [x, y] points under the unqualified "cell_waypoints" key.
+    if not _is_valid_cell_waypoints(grid, local_waypoints):
+        local_waypoints = grid.get("cell_waypoints")
+        if not _is_valid_cell_waypoints(grid, local_waypoints):
+            origin_x = grid["origin_x"]
+            origin_y = grid["origin_y"]
+            size = grid["cell_size"]
+            local_waypoints = [
+                [
+                    [origin_x + (col + 0.5) * size,
+                     origin_y + (row + 0.5) * size]
+                    for col in range(grid["num_cols"])
+                ]
+                for row in range(grid["num_rows"])
+            ]
+        dirty = True
+
+    geographic_waypoints = grid.get("cell_waypoints_wgs84")
+    if not _is_valid_cell_waypoints(grid, geographic_waypoints, geographic=True):
+        coordinates = get_map_coordinates()
+        geographic_waypoints = [
+            [coordinates.to_latlon(*point) for point in row]
+            for row in local_waypoints
+        ]
+        dirty = True
+
+    if "cell_waypoints" in grid:
+        grid.pop("cell_waypoints")
+        dirty = True
+
+    if dirty:
+        # Persist once alongside the static terrain labels. Refreshes and later probability map builds reuse both coordinate representations.
+        grid["cell_waypoints_local"] = local_waypoints
+        grid["cell_waypoints_wgs84"] = geographic_waypoints
+        temporary_path = path + ".tmp"
+        with open(temporary_path, "w") as grid_file:
+            json.dump(grid, grid_file)
+        os.replace(temporary_path, path)
+
+    return {
+        "local": local_waypoints,
+        "wgs84": geographic_waypoints,
+    }
+
 # Accessibility map: same 2D grid as labels, but each cell holds its walking cost (None = impassable)
 # Label: terrain type of every cell
 def build_accessibility_map(labels):
@@ -223,6 +298,7 @@ def build_from_mission(mission):
     )
     reachable = reachable_area(grid, cost_map, mission["last_known_position"], budget)
     probabilities = probability_map(grid, reachable, budget)
+    cell_waypoints = ensure_cell_waypoints(grid)
 
     return {
         "origin_x": grid["origin_x"],
@@ -231,6 +307,8 @@ def build_from_mission(mission):
         "num_rows": grid["num_rows"],
         "num_cols": grid["num_cols"],
         "probabilities": probabilities,   # probabilities[row][col], row 0 = south
+        "cell_waypoints": cell_waypoints["wgs84"], # [row][col] = [latitude, longitude]
+        "cell_waypoints_local": cell_waypoints["local"], # [row][col] = [world_x, world_y]
     }
 
 
