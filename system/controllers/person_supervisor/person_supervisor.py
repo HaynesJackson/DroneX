@@ -1,28 +1,16 @@
 from controller import Supervisor
-import random
-import math
-
-SEED = 67
-RADIUS = 1.0
-AREA_MIN = -1.0
-AREA_MAX = 1.0
-
-
-def make_circle(center_x, center_y):
-    points = []
-    for i in range(8):
-        angle = 2 * math.pi * i / 8
-        x = center_x + RADIUS * math.cos(angle)
-        y = center_y + RADIUS * math.sin(angle)
-        points.append(f"{x:.1f} {y:.1f}")
-    return ", ".join(points)
-    
+import json
 
 supervisor = Supervisor()
 timestep = int(supervisor.getBasicTimeStep())
+receiver = supervisor.getDevice("spawn receiver")
+receiver.enable(timestep)
+emitter = supervisor.getDevice("spawn emitter")
+last_spawn_id = None
 
 person = supervisor.getFromDef("MISSING_PERSON")
 person_position = person.getField("translation")
+person_height = person_position.getSFVec3f()[2]
 ground_position = supervisor.getFromDef("PERSON_GROUND").getField("translation")
 
 # Load the terrain heights once.
@@ -65,23 +53,17 @@ def ground_height(x, y):
 person_x, person_y, _ = person_position.getSFVec3f()
 ground_position.setSFVec3f([0, 0, ground_height(person_x, person_y)])
 
-random.seed(SEED)
-x = random.uniform(AREA_MIN, AREA_MAX)
-y = random.uniform(AREA_MIN, AREA_MAX)
-
-trajectory = make_circle(x, y) # Create person path waypoints
-
-args = person.getField("controllerArgs") #Set controllerArgs --trajectory to waypoints
-args.setMFString(0, "--trajectory=" + trajectory)
-
-# controllerArgs are read only at process launch, so restart the
-# pedestrian controller to make it pick up the new trajectory.
-person.restartController() 
-
-
-print("spawned person at", x, y)
-
-
 while supervisor.step(timestep) != -1:
-    person_x, person_y, _ = person_position.getSFVec3f()
-    ground_position.setSFVec3f([0, 0, ground_height(person_x, person_y)])
+    while receiver.getQueueLength() > 0:
+        request = json.loads(receiver.getString())
+        receiver.nextPacket()
+
+        # Repeated messages for the same mission must not move the person again
+        if request["id"] != last_spawn_id:
+            x, y = request["position"]
+            ground_position.setSFVec3f([0, 0, ground_height(x, y)])
+            person_position.setSFVec3f([x, y, person_height])
+            last_spawn_id = request["id"]
+            print("spawned person at", x, y)
+
+        emitter.send(json.dumps({"id": request["id"]}).encode())
