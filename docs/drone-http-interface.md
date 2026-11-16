@@ -47,7 +47,7 @@ added or renamed there, update this document in the same change.
 #### Tasks and interrupts
 
 `current_task` is the name of the task the drone is running:
-`probability_Search` (the main search, set when the mission starts), `transit`,
+`probability_search` (the main search, set when the mission starts), `transit`,
 `investigate`, or `return_home`. `task_stack` lists the names of paused tasks,
 oldest first, and `task_stack_depth` is its length.
 
@@ -60,12 +60,12 @@ Example during an investigate:
 "mission_state": "investigating",
 "current_task": "investigate",
 "current_task_progress": {"phase": "search", "center": [-45, 15], "waypoint": 12, "waypoint_count": 40, "time_left": 31.5},
-"task_stack": ["probability_Search"],
+"task_stack": ["probability_search"],
 "task_stack_depth": 1
 ```
 
 When the investigate finishes, the state returns to `"searching"`,
-`"probability_Search"`, `[]`, `0`.
+`"probability_search"`, `[]`, `0`.
 
 **Where the drone goes after an interrupt:** back to the probability cell the
 search was heading to before the interrupt. The search plan keeps its target
@@ -80,12 +80,12 @@ drone does not resume searching.
 
 | Task | Fields |
 |---|---|
-| `probability_Search` | `target_cell` `[row, col]` or `null`, `arrived`, `completed_cells`, `excluded_cells` (counts) |
+| `probability_search` | `target_cell` `[row, col]` or `null`, `arrived`, `completed_cells`, `excluded_cells` (counts) |
 | `transit` | `target` `[x, y]` |
 | `investigate` | `phase` (`transit` or `search`), `center`, `waypoint`, `waypoint_count`, `time_left` (seconds) |
 | `return_home` | `home` `[x, y]` |
 
-`active_guidance` lists every modifier accepted since the mission started, oldest
+`active_guidance` lists every modifier accepted for the current mission, oldest
 first, as `{"command_id", "type", "params"}`. See modifiers under `POST /command`.
 
 ### GET /map_geometry

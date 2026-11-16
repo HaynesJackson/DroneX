@@ -24,7 +24,7 @@ class Modifiers(unittest.TestCase):
         # 2x3 grid of cells, 10 m apart: row 0 at y=0, row 1 at y=10
         waypoints = [[[0, 0], [10, 0], [20, 0]],
                      [[0, 10], [10, 10], [20, 10]]]
-        self.search = SimpleNamespace(name="probability_Search")
+        self.search = SimpleNamespace(name="probability_search")
         self.r = SimpleNamespace(
             state=DroneState(), mission=MissionConfig(), pending_command=None,
             current_task=self.search, task_stack=[],

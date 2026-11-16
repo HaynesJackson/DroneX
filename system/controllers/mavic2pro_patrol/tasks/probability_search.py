@@ -2,7 +2,7 @@ from .base import Task
 
 
 class ProbabilitySearch(Task):
-    name = "probability_Search"
+    name = "probability_search"
 
     def __init__(self, plan, cell_waypoints):
         self.plan = plan

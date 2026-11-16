@@ -34,7 +34,6 @@ class MissionStart:
                 robot.search_plan = search_plan(robot.probability_grid['probabilities'])
                 robot.current_task = ProbabilitySearch(robot.search_plan, robot.cell_waypoints)
                 robot.task_stack = []
-                robot.state.active_guidance = []
                 robot.state.mission_state = MissionState.SEARCHING
 
 

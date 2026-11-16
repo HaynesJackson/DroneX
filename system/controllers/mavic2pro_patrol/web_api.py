@@ -215,6 +215,7 @@ def post_mission():
 
     # Sets the state to READY and replies “accepted”
     robot.state.mission_state = MissionState.READY
+    robot.state.active_guidance = []   # modifiers belong to one mission
 
     # make the search area from the mission info (#100)
     area = make_search_area(robot.mission.to_dict())
