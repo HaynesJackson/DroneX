@@ -27,7 +27,15 @@ def _fmt_xy(xy):
     return f"({xy[0]:g}, {xy[1]:g})"
 
 
+def _interrupt_blocked(drone):
+    return (drone.state.mission_state != MissionState.SEARCHING
+            or drone.state.detection_pending
+            or getattr(getattr(drone, "current_task", None), "name", None) in ("transit", "investigate"))
+
+
 def handle_transit(drone: "Mavic", params):
+    if _interrupt_blocked(drone):
+        return NO_CHANGE, "Interrupt not applied: another interrupt or detection decision is active."
     target = params["coords"]
     x, y = drone.current_pose[0], drone.current_pose[1]
     if abs(target[0] - x) < drone.target_precision and abs(target[1] - y) < drone.target_precision:
@@ -53,6 +61,8 @@ def _area_already_searched(coverage, center, radius):
 
 
 def handle_investigate(drone: "Mavic", params):
+    if _interrupt_blocked(drone):
+        return NO_CHANGE, "Interrupt not applied: another interrupt or detection decision is active."
     location, radius, timebox = params["location"], params["radius"], params["timebox"]
     if _area_already_searched(drone.coverage, location, radius):
         return NO_CHANGE, f"Area around {_fmt_xy(location)} already searched, no change."

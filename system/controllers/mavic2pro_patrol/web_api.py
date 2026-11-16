@@ -134,6 +134,13 @@ def post_command():
             and not drone.state.detection_pending):
         return jsonify({"status": "rejected", "error": "no detection is pending"}), 400
 
+    if command["type"] in ("transit", "investigate"):
+        task = getattr(drone, "current_task", None)
+        if (drone.state.mission_state != MissionState.SEARCHING
+                or drone.state.detection_pending or drone.pending_command is not None
+                or getattr(task, "name", None) in ("transit", "investigate")):
+            return jsonify(status="rejected", error="Wait for the active interrupt or detection decision before sending another interrupt."), 409
+
     drone.state.last_command_id += 1
     command["command_id"] = drone.state.last_command_id
     record_guidance(drone, command, "received", None, "Received, waiting for the drone.")
