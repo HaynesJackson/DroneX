@@ -1,4 +1,3 @@
-
 from controller import Robot
 from mission_config import MissionConfig
 from mission_start import MissionStart
@@ -6,13 +5,14 @@ from mission_start import MissionStart
 from drone_state import DroneState, MissionState # Drone state PR4
 from obstacle_avoidance import ObstacleAvoider
 from person_detection import PersonDetector
-from tasks import PatrolTask
+from tasks import PatrolTask, ReturnHomeTask
 import commands
 
 import numpy as np
 
 from util import clamp
 from coverage_grid import CoverageGrid
+from battery import Battery
 from map_coordinates import get_map_coordinates
 from pyproj.exceptions import ProjError
 
@@ -105,6 +105,11 @@ class Mavic(Robot):
         self.coverage = CoverageGrid(x_start=-70, y_start=0, width=50, height=30, cell_size=2)
         self.search_area = None
 
+        # Battery (#96)
+        self.battery = Battery()
+        # Where the mission started
+        self.home = None
+
     def set_position(self, pos):
         """
         Set the new absolute position of the robot
@@ -150,6 +155,16 @@ class Mavic(Robot):
             if (finished.name == "investigate"
                     and self.state.mission_state == MissionState.INVESTIGATING):
                 self.state.mission_state = MissionState.SEARCHING
+
+    def return_home(self, reason):
+            """Stop searching and fly back home."""
+            # don't start again if we are already going home
+            if self.current_task.name == "return_home":
+                return
+
+            print("Going home because of", reason)
+            self.task_stack = []   # forget the old tasks
+            self.current_task = ReturnHomeTask(self.home)
 
     def steer_toward(self, target_xy):
         dx = target_xy[0] - self.current_pose[0]
@@ -234,6 +249,21 @@ class Mavic(Robot):
                               self.rear_left_motor, self.rear_right_motor):
                     motor.setVelocity(0)
                 continue
+            # remember where the mission started
+            if self.home is None:
+                self.home = [x_pos, y_pos]
+
+            # Use up battery while the mission is running (#96)
+            # Webots gives the step time in milliseconds, so change it to minutes
+            minutes = self.time_step / 1000 / 60
+            self.battery.update(minutes)
+            self.state.battery_percent = self.battery.percent
+            self.state.low_battery = self.battery.is_low()
+
+            # go home when battery is low
+            if self.battery.is_low():
+                self.return_home("low battery")
+
 
             # Move to target
             if altitude > self.target_altitude - 1:
