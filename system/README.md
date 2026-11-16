@@ -50,6 +50,9 @@ Webots world after updating the spawn devices; flight waits for placement.
 
 After placement is confirmed, the drone starts searching by flying to the
 highest-probability eligible cell instead of the fixed patrol coordinates.
+It follows a square spiral within that cell, preserves its progress during
+lidar avoidance and operator interruptions, and continues to the next eligible cell.
+Unreachable cells are reported as blocked/incomplete rather than completed.
 
 The webUI calls 2 endpoints on the flask server. One is for sending operator inputs to the drone, such as `go here` or `fly in this pattern`. 
 The second endpoint is polled every 100ms to get current flight information such as altitude and heading.

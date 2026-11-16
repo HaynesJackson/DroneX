@@ -4,6 +4,12 @@ Finds the area where the missing person could be."""
 from mission_config import search_area_bounds
 
 
+# Keep the simulated search manageable while retaining the mission modifiers.
+SEARCH_DISTANCE_SCALE = 0.03
+MIN_SEARCH_RADIUS = 20.0
+MAX_SEARCH_RADIUS = 50.0
+
+
 def get_walk_speed(person, weather):
     """How many meters per minute the person can walk."""
     # normal speed: adults walk faster than kids or older people
@@ -35,13 +41,10 @@ def make_search_area(mission):
     minutes = mission["minutes_since_seen"]
     weather = mission["weather"]["since_disappearance"]
 
-    # how far they could have walked
+    # Scale the walking estimate to the small simulation map.
     speed = get_walk_speed(mission["person"], weather)
-    radius = speed * minutes
-
-    # always search at least 20 meters around
-    if radius < 20:
-        radius = 20
+    radius = max(MIN_SEARCH_RADIUS,
+                 min(MAX_SEARCH_RADIUS, speed * minutes * SEARCH_DISTANCE_SCALE))
 
     # make a box around the circle, but keep it inside the map
     # Use the same map edges as the probability cells and mission setup.

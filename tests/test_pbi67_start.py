@@ -26,6 +26,7 @@ class StartAPI(unittest.TestCase):
         waypoint_patch.start();self.addCleanup(waypoint_patch.stop)
         self.robot=SimpleNamespace(state=DroneState(),mission=MissionConfig(),pending_command=None)
         self.robot.current_task=None;self.robot.task_stack=[];self.robot.search_plan=None
+        self.robot.current_pose=[0,0,2,0,0,0]
         self.robot.spawn_emitter=Mock();self.robot.spawn_receiver=Mock()
         self.robot.spawn_receiver.getQueueLength.return_value=0
         self.robot.getTime=Mock(return_value=0.0)
@@ -144,8 +145,11 @@ class StartController(unittest.TestCase):
             module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         robot=module.Mavic.__new__(module.Mavic);robot.state=DroneState();robot.mission_start=MissionStart()
         robot.pending_command=None;robot.time_step=8;robot.task_stack=[]
-        robot.probability_grid={'probabilities':[[1.0]]};robot.cell_waypoints=[[[20,10]]]
+        robot.probability_grid={'origin_x':-5,'origin_y':-5,'cell_size':10,
+            'num_rows':2,'num_cols':3,'probabilities':[[0,0,0],[0,0,1.0]]}
+        robot.cell_waypoints=[[[0,0],[10,0],[20,0]],[[0,10],[10,10],[20,10]]]
         robot.search_plan=None;robot.steer_toward=Mock(return_value=(0.2,-0.5,False))
+        robot.steer_search_toward=Mock(return_value=(0.2,-0.5,False))
         robot.search_area={'center':[0,0],'radius':20,'x_min':-20,'y_min':-20,'width':40,'height':40}
         robot.spawn_emitter=Mock();robot.spawn_receiver=Mock()
         robot.spawn_receiver.getQueueLength.return_value=0
@@ -157,7 +161,9 @@ class StartController(unittest.TestCase):
         robot.ground_sensor.getMaxValue.return_value=100
         robot.target_altitude=None;robot.coverage=Mock()
         robot.gyro=Mock();robot.gyro.getValues.return_value=[0,0,0]
-        robot.lidar=Mock();robot.obstacle_avoider=Mock();robot.obstacle_avoider.override.side_effect=lambda y,p:(y,p)
+        robot.lidar=Mock();robot.obstacle_avoider=Mock()
+        robot.obstacle_avoider.update.return_value=False
+        robot.obstacle_avoider.override.side_effect=lambda y,p:(y,p)
         robot.person_detector=Mock();robot.current_task=None
         motors=[Mock() for _ in range(4)];robot.front_left_motor,robot.front_right_motor,robot.rear_left_motor,robot.rear_right_motor=motors
         count=0;robot.getTime=lambda:float(count)
@@ -168,12 +174,14 @@ class StartController(unittest.TestCase):
             if count==3:
                 self.assertIsNone(robot.current_task)
                 robot.steer_toward.assert_not_called()
+                robot.steer_search_toward.assert_not_called()
                 self.assertTrue(all(m.setVelocity.call_args.args==(0,) for m in motors))
                 self.assertIsNone(robot.mission_start.request(robot))
             if count==4:
                 self.assertIsNone(robot.current_task)
                 self.assertIsNone(robot.search_plan)
                 robot.steer_toward.assert_not_called()
+                robot.steer_search_toward.assert_not_called()
                 robot.person_detector.update.assert_not_called()
                 self.assertEqual(robot.battery.percent,battery_percent)
                 self.assertTrue(all(m.setVelocity.call_args.args==(0,) for m in motors))
@@ -192,10 +200,14 @@ class StartController(unittest.TestCase):
     def test_real_loop_motors_tasks_and_detection_wait_for_start(self):
         robot=self.run_start_loop()
         self.assertIsInstance(robot.current_task,ProbabilitySearch)
-        robot.steer_toward.assert_called_once_with([20,10])
+        robot.steer_search_toward.assert_called_once_with([20,10])
         self.assertEqual(robot.state.current_task,'probability_search')
-        self.assertEqual(robot.state.current_task_progress,{
-            'target_cell':[0,0],'arrived':False,'completed_cells':0,'excluded_cells':0})
+        progress=robot.state.current_task_progress
+        self.assertEqual(progress['target_cell'],[1,2])
+        self.assertEqual(progress['phase'],'transit')
+        self.assertFalse(progress['arrived']);self.assertFalse(progress['search_complete'])
+        self.assertEqual(progress['completed_cells'],0)
+        self.assertEqual(progress['blocked_cells'],0)
     def test_low_battery_returns_home_after_probability_search_starts(self):
         robot=self.run_start_loop(battery_percent=20)
         self.assertIsInstance(robot.current_task,ReturnHomeTask)

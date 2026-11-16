@@ -68,10 +68,11 @@ When the investigate finishes, the state returns to `"searching"`,
 `"probability_search"`, `[]`, `0`.
 
 **Where the drone goes after an interrupt:** back to the probability cell the
-search was heading to before the interrupt. The search plan keeps its target
-cell and its completed and excluded cells while paused, so the search
-continues; it does not restart. Cells flown over during the interrupt are not
-marked completed.
+search was heading to before the interrupt. During a cell's square spiral,
+the saved task rejoins the previous sweep anchor and resumes the same waypoint.
+The search plan retains completed, excluded, and blocked cells; it does not
+restart. Cells flown over during an interrupt or obstacle avoidance are not
+automatically marked completed.
 
 `return_home` (low battery) is not an interrupt: it clears `task_stack` and the
 drone does not resume searching.
@@ -80,13 +81,37 @@ drone does not resume searching.
 
 | Task | Fields |
 |---|---|
-| `probability_search` | `target_cell` `[row, col]` or `null`, `arrived`, `completed_cells`, `excluded_cells` (counts) |
+| `probability_search` | `target_cell` `[row, col]` or `null`, `arrived`, `phase`, `waypoint`, `waypoint_count`, `completed_cells`, `excluded_cells`, `blocked_cells` (counts), `blocked_reasons`, `cell_search_complete`, `last_completed_cell`, `search_complete`, `completion_reason` |
 | `transit` | `target` `[x, y]` |
 | `investigate` | `phase` (`transit` or `search`), `center`, `waypoint`, `waypoint_count`, `time_left` (seconds) |
 | `return_home` | `home` `[x, y]` |
 
 `active_guidance` lists every modifier accepted for the current mission, oldest
 first, as `{"command_id", "type", "params"}`. See modifiers under `POST /command`.
+
+Probability search travels to a cell's center, follows a square spiral, records
+that cell once, and continues to the next eligible cell in probability order.
+Its `phase` is `transit`, `search`, `avoiding`, `complete`, or `incomplete`.
+For above-canopy search flights, the existing lidar reflex temporarily overrides
+steering when an obstacle is close. The pending spiral waypoint is retained;
+after avoidance the task rejoins its previous sweep anchor. A missed segment
+must be retraced before it counts toward completion.
+
+After 30 simulation seconds without waypoint progress, or repeated failed
+sweep rejoining, the cell is added to `blocked_reasons` as
+`{"cell": [row, col], "reason": "..."}` and the drone continues elsewhere.
+Blocked cells remain incomplete and are not retried repeatedly within the same
+mission. A fresh mission starts a new plan.
+
+`cell_search_complete` becomes true when a cell finishes and resets when the
+next cell starts. `last_completed_cell` retains the latest completed index.
+`search_complete` means there are no unfinished eligible cells and no blocked
+cells. `completion_reason` distinguishes `all_eligible_cells_completed`,
+`no_eligible_cells`, `all_cells_excluded`, and `blocked_cells`; it is `null`
+while selectable work remains. Exhaustion keeps the search task installed in
+`mission_state: "searching"` and holds position with phase `complete` or
+`incomplete`. It does not represent finding the missing person.
+
 
 ### GET /map_geometry
 
@@ -238,9 +263,10 @@ Code: `coverage_grid.py`
 ### GET /search_area
 
 Shows the area where the missing person could be. It is a circle around the
-last known position. The radius is how far the person could have walked
-(walking speed x minutes missing). The speed depends on their age, mobility,
-and the weather. The area always stays inside the map.
+last known position. For this simulation the radius is 3% of the estimated
+walking distance (walking speed x minutes missing), limited to 20–50 m.
+The speed depends on age, mobility, and weather. Person spawning uses the same
+circle, excludes water, and stays inside the map.
 
 Before a mission is sent:
 
@@ -253,11 +279,11 @@ After a mission is accepted:
 ```
 {
   "center": [-45, 15],
-  "radius": 67,
-  "x_min": -100.0,
-  "y_min": -52,
-  "width": 122.0,
-  "height": 134
+  "radius": 50,
+  "x_min": -95,
+  "y_min": -35,
+  "width": 100,
+  "height": 100
 }
 ```
 
