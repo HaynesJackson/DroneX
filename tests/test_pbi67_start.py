@@ -150,6 +150,7 @@ class StartController(unittest.TestCase):
         robot.spawn_emitter=Mock();robot.spawn_receiver=Mock()
         robot.spawn_receiver.getQueueLength.return_value=0
         robot.home=None;robot.battery=Battery();robot.battery.percent=battery_percent
+        robot.landing=False;robot.end_reason=None
         robot.imu=Mock();robot.imu.getRollPitchYaw.return_value=[0,0,0]
         robot.gps=Mock();robot.gps.getValues.return_value=[0,0,2]
         robot.gps.WGS84=1;robot.gps.getCoordinateSystem.return_value=0
