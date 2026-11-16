@@ -62,7 +62,8 @@ class MissionStart:
             if reply["id"] == self.spawn_id:
                 # Build the search on the controller thread after person placement
                 robot.search_plan = search_plan(robot.probability_grid['probabilities'])
-                robot.current_task = ProbabilitySearch(robot.search_plan, robot.cell_waypoints)
+                robot.current_task = ProbabilitySearch(
+                    robot.search_plan, robot.cell_waypoints, grid=robot.probability_grid)
                 robot.task_stack = []
                 self.pending = False
                 robot.state.mission_state = MissionState.SEARCHING
