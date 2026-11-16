@@ -10,6 +10,7 @@ class MissionState(Enum):
     INVESTIGATING = "investigating"  # Doing a time-boxed operator task
     CONFIRMING = "confirming"  # Person detected, waiting for operator confirmation
     FOUND = "found"  # Operator confirmed the person
+    ENDED = "ended" # Drone landed back home, mission is over (#75)
 
 
 class DroneState:
@@ -44,6 +45,8 @@ class DroneState:
         # KR-07 (#96): battery
         self.battery_percent = 100
         self.low_battery = False
+        # How the mission ended (#75)
+        self.end_reason = None
 
         # Bumped each time a command is accepted, so the UI can confirm
         self.last_command_id = 0
@@ -75,6 +78,7 @@ class DroneState:
             "task_stack_depth": self.task_stack_depth,
             "battery_percent": round(self.battery_percent, 1),
             "low_battery": self.low_battery,
+            "end_reason" : self.end_reason,
             "last_guidance": self.last_guidance,
             "active_guidance": self.active_guidance,
         }
