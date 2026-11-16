@@ -27,15 +27,23 @@ def _fmt_xy(xy):
     return f"({xy[0]:g}, {xy[1]:g})"
 
 
-def _interrupt_blocked(drone):
+INTERRUPT_COMMANDS = ("transit", "investigate")
+# A new interrupt may not pause these tasks
+BLOCKING_TASKS = ("transit", "investigate", "return_home")
+BLOCKED_MESSAGE = "Interrupt not applied: another interrupt, return home, or detection decision is active."
+
+
+def interrupt_blocked(drone):
+    """True if a new interrupt must be refused right now (see HTTP interface)."""
+    task = getattr(drone, "current_task", None)
     return (drone.state.mission_state != MissionState.SEARCHING
             or drone.state.detection_pending
-            or getattr(getattr(drone, "current_task", None), "name", None) in ("transit", "investigate"))
+            or getattr(task, "name", None) in BLOCKING_TASKS)
 
 
 def handle_transit(drone: "Mavic", params):
-    if _interrupt_blocked(drone):
-        return NO_CHANGE, "Interrupt not applied: another interrupt or detection decision is active."
+    if interrupt_blocked(drone):
+        return NO_CHANGE, BLOCKED_MESSAGE
     target = params["coords"]
     x, y = drone.current_pose[0], drone.current_pose[1]
     if abs(target[0] - x) < drone.target_precision and abs(target[1] - y) < drone.target_precision:
@@ -61,8 +69,8 @@ def _area_already_searched(coverage, center, radius):
 
 
 def handle_investigate(drone: "Mavic", params):
-    if _interrupt_blocked(drone):
-        return NO_CHANGE, "Interrupt not applied: another interrupt or detection decision is active."
+    if interrupt_blocked(drone):
+        return NO_CHANGE, BLOCKED_MESSAGE
     location, radius, timebox = params["location"], params["radius"], params["timebox"]
     if _area_already_searched(drone.coverage, location, radius):
         return NO_CHANGE, f"Area around {_fmt_xy(location)} already searched, no change."
@@ -109,6 +117,40 @@ def handle_reject_detection(drone, params):
     return PLAN_UPDATED, "Detection rejected. Search resumed."
 
 
+# Modifiers change the search plan without touching current_task.
+# dispatch() adds each processed one to state.active_guidance.
+MODIFIER_COMMANDS = ("exclude_area", "prioritize_area", "suggest_direction")
+
+
+def handle_exclude_area(drone: "Mavic", params):
+    location, radius = params["location"], params["radius"]
+    plan, waypoints = drone.search_plan, drone.cell_waypoints
+    if plan is None or waypoints is None:
+        return NO_CHANGE, "No search plan yet, nothing to exclude."
+    newly_excluded = 0
+    for row, row_points in enumerate(waypoints):
+        for col, (x, y) in enumerate(row_points):
+            cell = (row, col)
+            if ((x - location[0]) ** 2 + (y - location[1]) ** 2 <= radius ** 2
+                    and cell not in plan.excluded_cells
+                    and cell not in plan.completed_cells):
+                plan.exclude_cell(cell)
+                newly_excluded += 1
+    if newly_excluded == 0:
+        return NO_CHANGE, f"No unsearched cells around {_fmt_xy(location)}, no change."
+    return PLAN_UPDATED, f"Excluded {newly_excluded} cells around {_fmt_xy(location)} from the search."
+
+
+def handle_prioritize_area(drone: "Mavic", params):
+    return NO_CHANGE, (f"Priority for {_fmt_xy(params['location'])} recorded. "
+                       "The search does not use priorities yet.")
+
+
+def handle_suggest_direction(drone: "Mavic", params):
+    return NO_CHANGE, (f"Direction {params['heading']:g}° recorded. "
+                       "The search does not use directions yet.")
+
+
 def _is_number(value):
     """Return whether value is a finite JSON number (excluding booleans)."""
     if not isinstance(value, (int, float)) or isinstance(value, bool):
@@ -138,6 +180,24 @@ def _validate_investigate_params(params):
         return "investigate params.radius must be a number greater than 0"
     if not _is_number(timebox) or timebox <= 0:
         return "investigate params.timebox must be a number of seconds greater than 0"
+    return None
+
+
+def _validate_area_params(params):
+    location = params.get("location")
+    radius = params.get("radius")
+    if (not isinstance(location, (list, tuple)) or len(location) != 2
+            or not all(_is_number(coord) for coord in location)):
+        return "params.location must be an array of exactly two finite numbers"
+    if not _is_number(radius) or radius <= 0:
+        return "params.radius must be a number greater than 0"
+    return None
+
+
+def _validate_direction_params(params):
+    heading = params.get("heading")
+    if not _is_number(heading) or not 0 <= heading < 360:
+        return "suggest_direction params.heading must be a number of degrees from 0 up to 360"
     return None
 
 
@@ -173,6 +233,9 @@ COMMANDS = {
     "mission_config": CommandDefinition(handle_mission_config, _validate_mission_config_params),
     "confirm_detection": CommandDefinition(handle_confirm_detection, _validate_no_params),
     "reject_detection": CommandDefinition(handle_reject_detection, _validate_no_params),
+    "exclude_area": CommandDefinition(handle_exclude_area, _validate_area_params),
+    "prioritize_area": CommandDefinition(handle_prioritize_area, _validate_area_params),
+    "suggest_direction": CommandDefinition(handle_suggest_direction, _validate_direction_params),
 }
 
 
@@ -200,6 +263,13 @@ def dispatch(drone: "Mavic", command):
         print(f"command {command_type} failed: {error}")
         status, outcome, message = FAILED, FAILED, f"{command_type} failed: {error}"
     record_guidance(drone, command, status, outcome, message)
+    if command_type in MODIFIER_COMMANDS and status == "processed":
+        # Swap in a new list so Flask never serializes one mid-append
+        drone.state.active_guidance = drone.state.active_guidance + [{
+            "command_id": command.get("command_id"),
+            "type": command_type,
+            "params": command.get("params", {}),
+        }]
 
 
 def record_guidance(drone: "Mavic", command, status, outcome, message):

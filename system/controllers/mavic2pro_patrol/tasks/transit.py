@@ -12,3 +12,6 @@ class TransitTask(Task):
     def step(self, drone):
         # arrived is the same as done
         return drone.steer_toward(self.target)
+
+    def progress(self):
+        return {"target": self.target}

@@ -97,6 +97,7 @@ class StartController(unittest.TestCase):
         robot.gyro=Mock();robot.gyro.getValues.return_value=[0,0,0]
         robot.lidar=Mock();robot.obstacle_avoider=Mock();robot.obstacle_avoider.override.side_effect=lambda y,p:(y,p)
         robot.person_detector=Mock();robot.current_task=None
+        robot.home=None;robot.battery=Mock(percent=100);robot.battery.is_low.return_value=False
         motors=[Mock() for _ in range(4)];robot.front_left_motor,robot.front_right_motor,robot.rear_left_motor,robot.rear_right_motor=motors
         count=0;robot.getTime=lambda:float(count)
         def step(_):

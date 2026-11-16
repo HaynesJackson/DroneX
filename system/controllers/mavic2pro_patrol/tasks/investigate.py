@@ -18,6 +18,7 @@ class InvestigateTask(Task):
         self.index = 0                     # kept on the task, like PatrolTask
         self.phase = "transit"             # "transit" -> "search"
         self.deadline = None               # set on the first step
+        self.time_left = self.timebox
         self.end_reason = None
 
     @staticmethod
@@ -35,6 +36,7 @@ class InvestigateTask(Task):
         now = drone.getTime()
         if self.deadline is None:
             self.deadline = now + self.timebox
+        self.time_left = max(0.0, self.deadline - now)
 
         if now >= self.deadline:
             self.end_reason = "timebox expired"
@@ -56,3 +58,12 @@ class InvestigateTask(Task):
         if arrived:
             self.index += 1
         return yaw, pitch, False
+
+    def progress(self):
+        return {
+            "phase": self.phase,
+            "center": self.center,
+            "waypoint": self.index,
+            "waypoint_count": len(self.waypoints),
+            "time_left": round(self.time_left, 1),
+        }

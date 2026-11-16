@@ -19,3 +19,6 @@ class ReturnHomeTask(Task):
             return 0, 0, False
 
         return yaw, pitch, False
+
+    def progress(self):
+        return {"home": self.home}

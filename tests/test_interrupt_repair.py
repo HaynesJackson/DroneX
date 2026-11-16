@@ -36,6 +36,12 @@ class InterruptRepair(unittest.TestCase):
     def test_transit_interrupt_is_detected_even_if_state_says_searching(self):
         self.r.current_task=SimpleNamespace(name="transit")
         self.assertEqual(self.request().status_code,409)
+    def test_return_home_blocks_interrupts(self):
+        # Low battery keeps mission_state at searching while flying home
+        self.r.current_task=SimpleNamespace(name="return_home")
+        for kind in ("investigate","transit"):
+            self.assertEqual(self.request(kind).status_code,409)
+        self.assertEqual(self.r.state.last_command_id,0)
     def test_dispatch_rechecks_admission_after_a_race(self):
         self.r.state.mission_state=MissionState.INVESTIGATING
         task=self.r.current_task

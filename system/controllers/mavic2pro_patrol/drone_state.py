@@ -27,6 +27,7 @@ class DroneState:
         self.mission_state = MissionState.IDLE
         self.mission = None
         self.current_task = None
+        self.current_task_progress = {}
         self.task_stack = []
         self.destination = None
         self.reached_location = False
@@ -49,6 +50,7 @@ class DroneState:
 
         # See HTTP interface
         self.last_guidance = None
+        self.active_guidance = []
 
     def to_dict(self):
         """Convert to plain types so it can be sent as JSON."""
@@ -60,6 +62,7 @@ class DroneState:
             "sim_tick": self.sim_tick,
             "mission_state": self.mission_state.value,  # convert enum to plain type
             "current_task": self.current_task,
+            "current_task_progress": self.current_task_progress,
             "task_stack": self.task_stack,
             "destination": self.destination,
             "reached_location": self.reached_location,
@@ -73,4 +76,5 @@ class DroneState:
             "battery_percent": round(self.battery_percent, 1),
             "low_battery": self.low_battery,
             "last_guidance": self.last_guidance,
+            "active_guidance": self.active_guidance,
         }

@@ -5,6 +5,7 @@ from flask import g, jsonify, request
 from drone_state import MissionState
 from search_plan import search_plan
 from tasks import ProbabilitySearch
+from commands import MODIFIER_COMMANDS
 
 
 class MissionStart:
@@ -33,6 +34,7 @@ class MissionStart:
                 robot.search_plan = search_plan(robot.probability_grid['probabilities'])
                 robot.current_task = ProbabilitySearch(robot.search_plan, robot.cell_waypoints)
                 robot.task_stack = []
+                robot.state.active_guidance = []
                 robot.state.mission_state = MissionState.SEARCHING
 
 
@@ -70,6 +72,10 @@ def install_start(app, get_robot):
                 and incoming.get('type') in ('transit', 'investigate')
                 and robot.state.mission_state in (MissionState.IDLE, MissionState.READY)):
             return reject('Navigation requires a started mission.')
+        if (request.path == '/command' and isinstance(incoming, dict)
+                and incoming.get('type') in MODIFIER_COMMANDS
+                and robot.state.mission_state in (MissionState.IDLE, MissionState.READY)):
+            return reject('Search guidance requires a started mission.')
 
     @app.teardown_request
     def release_start_lock(error):
