@@ -193,6 +193,9 @@ class StartController(unittest.TestCase):
         robot=self.run_start_loop()
         self.assertIsInstance(robot.current_task,ProbabilitySearch)
         robot.steer_toward.assert_called_once_with([20,10])
+        self.assertEqual(robot.state.current_task,'probability_search')
+        self.assertEqual(robot.state.current_task_progress,{
+            'target_cell':[0,0],'arrived':False,'completed_cells':0,'excluded_cells':0})
     def test_low_battery_returns_home_after_probability_search_starts(self):
         robot=self.run_start_loop(battery_percent=20)
         self.assertIsInstance(robot.current_task,ReturnHomeTask)
@@ -200,3 +203,5 @@ class StartController(unittest.TestCase):
         self.assertEqual(robot.task_stack,[])
         self.assertTrue(robot.state.low_battery)
         robot.steer_toward.assert_called_once_with([0,0])
+        self.assertEqual(robot.state.current_task,'return_home')
+        self.assertEqual(robot.state.current_task_progress,{'home':[0,0]})

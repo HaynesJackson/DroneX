@@ -13,7 +13,9 @@ Returns current drone state.
   "is_moving": false,
   "mission_state": "idle",
   "current_task": null,
+  "current_task_progress": {},
   "task_stack": [],
+  "task_stack_depth": 0,
   "destination": null,
   "reached_location": false,
   "obstacle_ahead": false,
@@ -21,8 +23,11 @@ Returns current drone state.
   "detection_id": 0,
   "detection_location": null,
   "detection_pending": false,
+  "battery_percent": 100,
+  "low_battery": false,
   "last_command_id": 0,
-  "last_guidance": null
+  "last_guidance": null,
+  "active_guidance": []
 }
 ```
 
@@ -39,19 +44,49 @@ added or renamed there, update this document in the same change.
 - `confirming`: person detected, waiting for operator confirm/reject
 - `found`: operator confirmed the person
 
-`current_task` is the name of the task the drone is running (`patrol`,
-`transit`, `investigate`). `task_stack` lists the names of paused tasks, oldest
-first. An interrupt command (`transit`, `investigate`) pauses the current task
-onto `task_stack`. When the interrupt finishes, the paused task resumes from
-its saved progress. Example during an investigate:
+#### Tasks and interrupts
+
+`current_task` is the name of the task the drone is running:
+`probability_search` (the main search, set when the mission starts), `transit`,
+`investigate`, or `return_home`. `task_stack` lists the names of paused tasks,
+oldest first, and `task_stack_depth` is its length.
+
+An interrupt command (`transit`, `investigate`) pauses the current task onto
+`task_stack`. When the interrupt finishes, the paused task resumes from its
+saved progress. Only one interrupt can run at a time (see `POST /command`).
+Example during an investigate:
 
 ```
 "mission_state": "investigating",
 "current_task": "investigate",
-"task_stack": ["patrol"]
+"current_task_progress": {"phase": "search", "center": [-45, 15], "waypoint": 12, "waypoint_count": 40, "time_left": 31.5},
+"task_stack": ["probability_search"],
+"task_stack_depth": 1
 ```
 
-When the investigate finishes, the state returns to `"searching"`, `"patrol"`, `[]`.
+When the investigate finishes, the state returns to `"searching"`,
+`"probability_search"`, `[]`, `0`.
+
+**Where the drone goes after an interrupt:** back to the probability cell the
+search was heading to before the interrupt. The search plan keeps its target
+cell and its completed and excluded cells while paused, so the search
+continues; it does not restart. Cells flown over during the interrupt are not
+marked completed.
+
+`return_home` (low battery) is not an interrupt: it clears `task_stack` and the
+drone does not resume searching.
+
+`current_task_progress` is the current task's saved progress:
+
+| Task | Fields |
+|---|---|
+| `probability_search` | `target_cell` `[row, col]` or `null`, `arrived`, `completed_cells`, `excluded_cells` (counts) |
+| `transit` | `target` `[x, y]` |
+| `investigate` | `phase` (`transit` or `search`), `center`, `waypoint`, `waypoint_count`, `time_left` (seconds) |
+| `return_home` | `home` `[x, y]` |
+
+`active_guidance` lists every modifier accepted for the current mission, oldest
+first, as `{"command_id", "type", "params"}`. See modifiers under `POST /command`.
 
 ### GET /map_geometry
 
@@ -263,6 +298,18 @@ are defined together in `system/controllers/mavic2pro_patrol/commands.py`:
   Guidance: `plan_updated`, or `no_change` if the detection was already
   handled by the time the drone runs it.
 
+**Modifiers** change the search plan without touching `current_task`. Each one
+accepted is added to `/state.active_guidance`.
+
+- `exclude_area`: `params.location` (two finite numbers) and `params.radius`
+  (greater than zero). Removes every unsearched probability cell whose center
+  is inside the circle from the search plan. Guidance: `plan_updated` with the
+  number of cells excluded, or `no_change` if there were none to exclude.
+- `prioritize_area`: same params as `exclude_area`. Recorded only; the search
+  does not use priorities yet. Guidance: `no_change`.
+- `suggest_direction`: `params.heading`, degrees from 0 up to (not including)
+  360. Recorded only; the search does not use directions yet. Guidance: `no_change`.
+
 Example request:
 
 ```
@@ -289,21 +336,26 @@ non-object `params`, or invalid command-specific parameters return HTTP 400:
 {"status": "rejected", "error": "transit params.coords must be an array of exactly two finite numbers"}
 ```
 
-Navigation commands (`transit`, `investigate`) sent before the mission has
-started (`mission_state` is `idle` or `ready`) return HTTP 409:
+These return HTTP 409 and change nothing:
 
-```
-{"status": "rejected", "errors": [{"field": null, "message": "Navigation requires a started mission."}]}
-```
+- **Before the mission starts** (`mission_state` is `idle` or `ready`):
+  interrupts get `"Navigation requires a started mission."` and modifiers get
+  `"Search guidance requires a started mission."`, in the
+  `{"status": "rejected", "errors": [{"field": null, "message": ...}]}` shape.
+- **Command slot busy:** any command sent before the drone has picked up the
+  previous one (normally a few milliseconds). Retry.
+- **Interrupt blocked:** an interrupt is refused unless `mission_state` is
+  `searching`, no detection is pending, and `current_task` is not `transit`,
+  `investigate`, or `return_home`. This is what stops a second interrupt
+  from replacing the first.
+
+The two `409` cases after the mission starts use the `{"status": "rejected", "error": ...}` shape.
 
 Example investigate request:
 
 ```
 {"type": "investigate", "params": {"location": [-45, 15], "radius": 10, "timebox": 60}}
 ```
-
-Sending a second interrupt while one is running is currently accepted, and the
-new task stacks on top. Rejecting it is planned for the task-core PBI.
 
 #### Guidance feedback: `/state.last_guidance`
 
@@ -326,5 +378,6 @@ until the first one):
   been sent by then, so a crash shows up here, not as an HTTP code.
 - `outcome`: `null` while `received`, then `plan_updated`, `no_change`, or
   `failed`. Each command's possible outcomes are listed above. Any command that
-  arrives after the mission stops being active gets `no_change`.
+  arrives after the mission stops being active gets `no_change`, and so does an
+  interrupt that becomes blocked between being accepted and being run.
 - `message`: a sentence for the operator.

@@ -169,6 +169,9 @@ class Mavic(Robot):
             print("Going home because of", reason)
             self.task_stack = []   # forget the old tasks
             self.current_task = ReturnHomeTask(self.home)
+            # The investigate was dropped, so finish_current_task() won't reset this
+            if self.state.mission_state == MissionState.INVESTIGATING:
+                self.state.mission_state = MissionState.SEARCHING
 
     def steer_toward(self, target_xy):
         dx = target_xy[0] - self.current_pose[0]
@@ -282,6 +285,7 @@ class Mavic(Robot):
 
             # Publish task names (task objects aren't JSON-serializable)
             self.state.current_task = self.current_task.name
+            self.state.current_task_progress = self.current_task.progress()
             self.state.task_stack = [task.name for task in self.task_stack]
             self.state.task_stack_depth = len(self.task_stack)
 

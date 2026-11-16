@@ -14,7 +14,8 @@ from pyproj.exceptions import ProjError
 
 from search_area import make_search_area
 from coverage_grid import CoverageGrid
-from commands import COMMANDS, record_guidance
+from commands import (COMMANDS, INTERRUPT_COMMANDS, BLOCKED_MESSAGE,
+                      interrupt_blocked, record_guidance)
 
 # Flask
 app = Flask(__name__)
@@ -134,6 +135,13 @@ def post_command():
             and not drone.state.detection_pending):
         return jsonify({"status": "rejected", "error": "no detection is pending"}), 400
 
+    # One command slot: never overwrite a command the drone hasn't picked up yet
+    if drone.pending_command is not None:
+        return jsonify(status="rejected", error="The previous command is still being delivered; try again."), 409
+
+    if command["type"] in INTERRUPT_COMMANDS and interrupt_blocked(drone):
+        return jsonify(status="rejected", error=BLOCKED_MESSAGE), 409
+
     drone.state.last_command_id += 1
     command["command_id"] = drone.state.last_command_id
     record_guidance(drone, command, "received", None, "Received, waiting for the drone.")
@@ -207,6 +215,7 @@ def post_mission():
 
     # Sets the state to READY and replies “accepted”
     robot.state.mission_state = MissionState.READY
+    robot.state.active_guidance = []   # modifiers belong to one mission
 
     # make the search area from the mission info (#100)
     area = make_search_area(robot.mission.to_dict())

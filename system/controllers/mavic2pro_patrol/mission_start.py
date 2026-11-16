@@ -7,6 +7,7 @@ from flask import g, jsonify, request
 from drone_state import MissionState
 from search_plan import search_plan
 from tasks import ProbabilitySearch
+from commands import MODIFIER_COMMANDS
 from probability_map import load_grid, GRID_PATH
 from spawn_location import random_spawn_position
 
@@ -106,6 +107,10 @@ def install_start(app, get_robot):
                 and incoming.get('type') in ('transit', 'investigate')
                 and robot.state.mission_state in (MissionState.IDLE, MissionState.READY)):
             return reject('Navigation requires a started mission.')
+        if (request.path == '/command' and isinstance(incoming, dict)
+                and incoming.get('type') in MODIFIER_COMMANDS
+                and robot.state.mission_state in (MissionState.IDLE, MissionState.READY)):
+            return reject('Search guidance requires a started mission.')
 
     @app.teardown_request
     def release_start_lock(error):

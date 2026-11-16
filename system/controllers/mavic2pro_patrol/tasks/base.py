@@ -11,3 +11,7 @@ class Task:
             (yaw_disturbance, pitch_disturbance, done)
         """
         raise NotImplementedError
+
+    def progress(self):
+        """Saved progress as JSON-safe values, published as /state.current_task_progress."""
+        return {}

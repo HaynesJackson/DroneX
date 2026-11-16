@@ -2,7 +2,7 @@ from .base import Task
 
 
 class ProbabilitySearch(Task):
-    name = "probability_Search"
+    name = "probability_search"
 
     def __init__(self, plan, cell_waypoints):
         self.plan = plan
@@ -42,3 +42,11 @@ class ProbabilitySearch(Task):
         self.target_cell = None
         self.arrived = False
         return True
+
+    def progress(self):
+        return {
+            "target_cell": list(self.target_cell) if self.target_cell else None,
+            "arrived": self.arrived,
+            "completed_cells": len(self.plan.completed_cells),
+            "excluded_cells": len(self.plan.excluded_cells),
+        }
