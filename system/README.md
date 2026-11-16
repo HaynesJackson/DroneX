@@ -43,6 +43,11 @@ The UI is at http://127.0.0.1:5000 after the drone controller starts. The map us
 the GPS reference from `WorldInfo` with WGS84 GPS and ENU axes. Reload Webots after
 changing the world reference or map code to regenerate the terrain metadata.
 
+Starting a mission places the missing person at a random land position inside the
+LKP search radius and map boundaries. The range uses the submitted time, age,
+mobility, and weather inputs. The person stays there for the mission. Reload the
+Webots world after updating the spawn devices; flight waits for placement.
+
 The webUI calls 2 endpoints on the flask server. One is for sending operator inputs to the drone, such as `go here` or `fly in this pattern`. 
 The second endpoint is polled every 100ms to get current flight information such as altitude and heading.
 
