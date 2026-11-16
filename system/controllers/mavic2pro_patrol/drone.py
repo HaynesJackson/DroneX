@@ -5,7 +5,7 @@ from mission_start import MissionStart
 from drone_state import DroneState, MissionState # Drone state PR4
 from obstacle_avoidance import ObstacleAvoider
 from person_detection import PersonDetector
-from tasks import PatrolTask, ReturnHomeTask
+from tasks import ReturnHomeTask
 import commands
 
 import numpy as np
@@ -44,6 +44,7 @@ class Mavic(Robot):
         self.mission_start = MissionStart()
 
         self.probability_grid = None   # set when a mission is submitted
+        self.search_plan = None        # set when the mission starts
         # Row-major [row][col] Webots ENU meter centers for flight navigation.
         self.cell_waypoints = None
         # Same centers as WGS84 [latitude, longitude] for geographic clients.
@@ -93,9 +94,8 @@ class Mavic(Robot):
 
         # Task stack: current_task runs every tick; push_task() pauses it
         # onto task_stack, finish_current_task() resumes the last one.
-        # Specify the patrol coordinates
-        waypoints = [[-30, 20], [-60, 20], [-60, 10], [-30, 5]]
-        self.current_task = PatrolTask(waypoints)
+        # MissionStart sets the probability search task when the operator starts
+        self.current_task = None
         self.task_stack = []
 
         # Haiden addition: RF-DETR person detection
