@@ -65,6 +65,10 @@ class Mavic(Robot):
         self.lidar.enable(self.time_step)
         self.lidar.enablePointCloud()
 
+        self.spawn_emitter = self.getDevice("spawn emitter")
+        self.spawn_receiver = self.getDevice("spawn receiver")
+        self.spawn_receiver.enable(self.time_step)
+
         self.obstacle_avoider = ObstacleAvoider()
 
         # Commands from the Flask thread land here; the main loop picks

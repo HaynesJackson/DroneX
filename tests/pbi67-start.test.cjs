@@ -26,3 +26,11 @@ test('unknown outcome is not replayed until status is checked',async()=>{
     await client.start(app);assert.equal(client.pending,true);assert.equal(await client.start(app),false);
     client.fetcher=async()=>reply({mission_state:'ready',start_pending:false});await client.check(app);assert.equal(client.pending,false);
 });
+test('person placement failure is shown and allows another start',async()=>{
+    const app={missionState:'ready'};
+    const client=new StartClient(async()=>reply({mission_state:'ready',start_pending:false,start_error:'Person placement timed out.'}));
+    client.pending=true;
+    assert.equal(await client.check(app),true);
+    assert.equal(client.pending,false);
+    assert.equal(client.message,'Person placement timed out.');
+});

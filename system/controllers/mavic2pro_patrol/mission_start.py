@@ -1,14 +1,21 @@
-"""PBI #67 only: ready-state admission and controller-thread Start."""
+"""Ready-state admission and controller-thread Start."""
+import json
+import uuid
 from threading import RLock
 from urllib.parse import urlsplit
 from flask import g, jsonify, request
 from drone_state import MissionState
+from probability_map import load_grid, GRID_PATH
+from spawn_location import random_spawn_position
 
 
 class MissionStart:
     def __init__(self):
         self.lock = RLock()
         self.pending = False
+        self.spawn_id = None
+        self.spawn_started = 0.0
+        self.error = None
 
     def request(self, robot):
         if robot.state.mission_state != MissionState.READY:
@@ -17,15 +24,44 @@ class MissionStart:
             return 'Mission start is already pending.'
         if robot.pending_command is not None:
             return 'Wait for the pending command before starting.'
+        if robot.search_area is None:
+            return 'Submit a mission with a search area before starting.'
         self.pending = True
+        self.spawn_id = None
+        self.error = None
         return None
 
     def consume(self, robot):
         """Called only by the controller while holding lock."""
-        if self.pending:
+        if not self.pending:
+            return
+        if robot.state.mission_state != MissionState.READY:
             self.pending = False
-            if robot.state.mission_state == MissionState.READY:
+            return
+
+        if self.spawn_id is None:
+            try:
+                position = random_spawn_position(robot.search_area, load_grid(GRID_PATH))
+            except (OSError, ValueError) as error:
+                self.error = str(error)
+                self.pending = False
+                return
+            self.spawn_id = uuid.uuid4().hex
+            self.spawn_started = robot.getTime()
+            robot.spawn_emitter.send(json.dumps({"id": self.spawn_id, "position": position}).encode())
+
+        # Wait until the supervisor has placed the person before starting flight
+        while robot.spawn_receiver.getQueueLength() > 0:
+            reply = json.loads(robot.spawn_receiver.getString())
+            robot.spawn_receiver.nextPacket()
+            if reply["id"] == self.spawn_id:
+                self.pending = False
                 robot.state.mission_state = MissionState.SEARCHING
+                return
+
+        if robot.getTime() - self.spawn_started >= 5.0:
+            self.pending = False
+            self.error = 'Person placement timed out. Check the person supervisor and try again.'
 
 
 _initialization_lock = RLock()
@@ -83,6 +119,7 @@ def install_start(app, get_robot):
                 data = response.get_json()
                 data['mission_state'] = robot.state.mission_state.value
                 data['start_pending'] = control_for(robot).pending
+                data['start_error'] = control_for(robot).error
                 response.set_data(app.json.dumps(data))
                 response.headers['Cache-Control'] = 'no-store'
         return response

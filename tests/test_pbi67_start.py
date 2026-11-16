@@ -1,6 +1,6 @@
 """PBI #67 tests use actual Flask routes and the actual controller loop."""
 from pathlib import Path
-import importlib,sys,threading,unittest
+import importlib,json,sys,threading,unittest
 from types import SimpleNamespace,ModuleType
 from unittest.mock import Mock,patch
 import numpy
@@ -15,10 +15,16 @@ class StartAPI(unittest.TestCase):
     def setUp(self):
         # These tests should not need a running Webots map supervisor.
         grid={'origin_x':-20,'origin_y':-20,'cell_size':10,'num_rows':4,'num_cols':4,'labels':[[0]*4 for _ in range(4)]}
-        for module_name in ('mission_config','probability_map'):
+        for module_name in ('mission_config','probability_map','mission_start'):
             grid_patch=patch(module_name+'.load_grid',return_value=grid)
             grid_patch.start();self.addCleanup(grid_patch.stop)
+        waypoints=[[[0,0] for c in range(4)] for r in range(4)]
+        waypoint_patch=patch('probability_map.ensure_cell_waypoints',return_value={'local':waypoints,'wgs84':waypoints})
+        waypoint_patch.start();self.addCleanup(waypoint_patch.stop)
         self.robot=SimpleNamespace(state=DroneState(),mission=MissionConfig(),pending_command=None)
+        self.robot.spawn_emitter=Mock();self.robot.spawn_receiver=Mock()
+        self.robot.spawn_receiver.getQueueLength.return_value=0
+        self.robot.getTime=Mock(return_value=0.0)
         web_api.init(self.robot);self.client=web_api.app.test_client()
     def configure(self):self.assertEqual(self.client.post('/mission',json={}).status_code,200)
     def test_start_ready_without_review_tokens_and_controller_ack(self):
@@ -26,6 +32,12 @@ class StartAPI(unittest.TestCase):
         self.assertEqual(reply.status_code,202);self.assertTrue(reply.json['start_pending'])
         self.assertEqual(self.robot.state.mission_state,MissionState.READY)
         self.assertTrue(self.client.get('/mission').json['start_pending'])
+        with control_for(self.robot).lock:control_for(self.robot).consume(self.robot)
+        self.assertEqual(self.robot.state.mission_state,MissionState.READY)
+        self.assertTrue(self.client.get('/mission').json['start_pending'])
+        self.robot.spawn_emitter.send.assert_called_once()
+        self.robot.spawn_receiver.getQueueLength.return_value=1
+        self.robot.spawn_receiver.getString.return_value=json.dumps({'id':control_for(self.robot).spawn_id})
         with control_for(self.robot).lock:control_for(self.robot).consume(self.robot)
         self.assertEqual(self.robot.state.mission_state,MissionState.SEARCHING)
         self.assertFalse(self.client.get('/mission').json['start_pending'])
@@ -77,6 +89,9 @@ class StartController(unittest.TestCase):
             module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         robot=module.Mavic.__new__(module.Mavic);robot.state=DroneState();robot.mission_start=MissionStart()
         robot.pending_command=None;robot.time_step=8;robot.task_stack=[]
+        robot.search_area={'center':[0,0],'radius':20,'x_min':-20,'y_min':-20,'width':40,'height':40}
+        robot.spawn_emitter=Mock();robot.spawn_receiver=Mock()
+        robot.spawn_receiver.getQueueLength.return_value=0
         robot.imu=Mock();robot.imu.getRollPitchYaw.return_value=[0,0,0]
         robot.gps=Mock();robot.gps.getValues.return_value=[0,0,2]
         robot.gps.WGS84=1;robot.gps.getCoordinateSystem.return_value=0
@@ -96,8 +111,15 @@ class StartController(unittest.TestCase):
                 self.assertEqual(robot.current_task.step.call_count,0)
                 self.assertTrue(all(m.setVelocity.call_args.args==(0,) for m in motors))
                 robot.mission_start.request(robot)
-            return -1 if count==4 else 0
-        robot.step=step;robot.run()
+            if count==4:
+                self.assertEqual(robot.current_task.step.call_count,0)
+                self.assertTrue(all(m.setVelocity.call_args.args==(0,) for m in motors))
+                robot.spawn_receiver.getQueueLength.return_value=1
+                robot.spawn_receiver.getString.return_value=json.dumps({'id':robot.mission_start.spawn_id})
+            return -1 if count==5 else 0
+        robot.step=step
+        grid={'origin_x':-20,'origin_y':-20,'cell_size':10,'num_rows':4,'num_cols':4,'labels':[[0]*4 for _ in range(4)]}
+        with patch('mission_start.load_grid',return_value=grid):robot.run()
         self.assertEqual(robot.state.mission_state,MissionState.SEARCHING)
         self.assertEqual(robot.current_task.step.call_count,1);self.assertEqual(robot.person_detector.update.call_count,1)
         self.assertNotEqual(motors[0].setVelocity.call_args.args,(0,))
