@@ -2,13 +2,14 @@
 
 
 import time
+import math
 
 from flask import Flask, Response, jsonify, request, render_template
 from flask_cors import CORS
 from drone import Mavic
 from drone_state import MissionState
 from probability_map import build_from_mission, load_grid, GRID_PATH
-from map_coordinates import map_geometry
+from map_coordinates import map_geometry, get_map_coordinates
 from pyproj.exceptions import ProjError
 
 
@@ -69,7 +70,23 @@ def handle_ui():
 @app.route("/state", methods=["GET"])
 def get_state():
     """Return the current drone state as JSON."""
-    return jsonify(get_robot().state.to_dict())
+    data = get_robot().state.to_dict()
+    data["position_wgs84"] = None
+    position = data.get("position")
+    if (data.get("position_valid", False) and isinstance(position, (list, tuple))
+            and len(position) == 3 and all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                for v in position)):
+        try:
+            point = get_map_coordinates().to_latlon(position[0], position[1])
+            if (all(math.isfinite(v) for v in point)
+                    and -90 <= point[0] <= 90 and -180 <= point[1] <= 180):
+                data["position_wgs84"] = point
+        except (OSError, ValueError, KeyError, TypeError, ProjError):
+            pass  # Telemetry remains usable while the map supervisor recovers.
+    response = jsonify(data)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route("/map_geometry", methods=["GET"])

@@ -479,7 +479,7 @@
 
             <!-- Center panel - Map -->
             <div class="h-full w-3/5 bg-orange-500">
-                <div x-data="mapComponent" x-init="initMap()" class="w-full h-full flex flex-col">
+                <div x-data="mapComponent" x-init="initMap()" @dronex-telemetry.window="updateDrone($event.detail)" class="w-full h-full flex flex-col">
                     <!-- Map Container -->
                     <div x-ref="mapContainer" class="w-full flex-1 min-h-0"></div>
 
@@ -505,6 +505,10 @@
                             controllerMessage: 'Checking controller...',
                             lastSimTick: null,
                             lastGuidance: null,
+                            telemetry: null,
+                            coveragePercent: null,
+                            coverageBusy: false,
+                            coverageCheckedAt: null,
                             lastSimTickAt: null,
                             lastControllerResponseAt: null,
                             firstConnectionFailureAt: null,
@@ -611,6 +615,8 @@
                                     this.lastControllerResponseAt = now;
                                     this.firstConnectionFailureAt = null;
                                     this.lastGuidance = data.last_guidance || null;
+                                    this.telemetry = data;
+                                    this.missionState = data.mission_state;
 
                                     if (this.lastSimTick === null) {
                                         this.lastSimTick = data.sim_tick;
@@ -669,6 +675,34 @@
                                 } finally {
                                     clearTimeout(timeout);
                                     this.connectionCheckBusy = false;
+                                    this.$dispatch('dronex-telemetry', {
+                                        telemetry: this.telemetry,
+                                        connected: this.controllerStatus === 'connected'
+                                    });
+                                    if (this.controllerStatus === 'connected') this.refreshCoverage();
+                                }
+                            },
+
+                            async refreshCoverage() {
+                                const now = performance.now();
+                                if (this.coverageBusy || (this.coverageCheckedAt !== null &&
+                                        now - this.coverageCheckedAt < 1000)) return;
+                                this.coverageBusy = true;
+                                this.coverageCheckedAt = now;
+                                const controller = new AbortController();
+                                const timer = setTimeout(() => controller.abort(), 1500);
+                                try {
+                                    const response = await fetch('/coverage', {cache: 'no-store', signal: controller.signal});
+                                    if (!response.ok) throw new Error('Coverage unavailable');
+                                    const data = await response.json();
+                                    const value = data.coverage_percent;
+                                    this.coveragePercent = typeof value === 'number' && Number.isFinite(value) &&
+                                        value >= 0 && value <= 100 ? value : null;
+                                } catch (error) {
+                                    this.coveragePercent = null;
+                                } finally {
+                                    clearTimeout(timer);
+                                    this.coverageBusy = false;
                                 }
                             },
 
@@ -938,6 +972,8 @@
                             // Keep Leaflet objects outside Alpine so the map can update normally.
                             let map = null;
                             let terrainOutline = null;
+                            let droneMarker = null;
+                            let latestTelemetry = null;
                             let closed = false;
 
                             return {
@@ -950,6 +986,7 @@
                                         accessToken: 'YOUR_JAWG_ACCESS_TOKEN__________________________________________',
                                     }).addTo(map);
 
+                                    this.updateDrone(latestTelemetry);
                                     try {
                                         const response = await fetch('/map_geometry', { cache: 'no-store' });
                                         if (!response.ok) return;
@@ -962,6 +999,25 @@
                                     } catch (error) {
                                         console.warn('Could not load the map boundary.', error);
                                     }
+                                },
+
+                                updateDrone(detail) {
+                                    latestTelemetry = detail;
+                                    if (!map || closed) return;
+                                    const point = detail?.telemetry?.position_wgs84;
+                                    const valid = detail?.connected && detail.telemetry.position_valid !== false &&
+                                        Array.isArray(point) && point.length === 2 &&
+                                        point.every(v => typeof v === 'number' && Number.isFinite(v)) &&
+                                        Math.abs(point[0]) <= 90 && Math.abs(point[1]) <= 180;
+                                    if (!valid) {
+                                        if (droneMarker) map.removeLayer(droneMarker);
+                                        droneMarker = null;
+                                        return;
+                                    }
+                                    if (droneMarker) droneMarker.setLatLng(point);
+                                    else droneMarker = L.circleMarker(point, {
+                                        radius: 7, color: '#ffffff', weight: 2, fillColor: '#dc2626', fillOpacity: 1
+                                    }).bindTooltip('Drone').addTo(map);
                                 },
 
                                 resetView() {
@@ -981,6 +1037,17 @@
             </div>
             <!-- Right panel -->
             <div class="h-full w-1/5 bg-gray-900 p-3 flex flex-col overflow-y-auto">
+                <section class="text-white text-sm mb-4" aria-label="Live mission monitoring">
+                    <h2 class="font-semibold mb-2">Mission Monitoring</h2>
+                    <p x-show="controllerStatus !== 'connected'" class="text-yellow-300">Live monitoring unavailable. Waiting for fresh telemetry.</p>
+                    <div x-show="controllerStatus === 'connected'">
+                        <p>State: <span x-text="telemetry?.mission_state || 'Unavailable'"></span></p>
+                        <p>Task: <span x-text="telemetry?.current_task || 'None reported'"></span></p>
+                        <p>Destination (local m): <span x-text="Array.isArray(telemetry?.destination) ? telemetry.destination.join(', ') : 'None reported'"></span></p>
+                        <p x-show="!telemetry?.position_wgs84" class="text-yellow-300">Geographical position unavailable.</p>
+                        <p>Search progress: <span x-text="missionState !== 'idle' && coveragePercent !== null ? coveragePercent.toFixed(1) + '%' : 'Unavailable'"></span></p>
+                    </div>
+                </section>
                 <h2 class="text-white font-semibold mb-2">Live Camera</h2>
                 <p x-show="controllerStatus !== 'connected'"
                    class="mb-2 text-yellow-300 text-xs font-medium">
