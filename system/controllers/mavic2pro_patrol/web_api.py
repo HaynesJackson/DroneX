@@ -8,8 +8,10 @@ from flask import Flask, Response, jsonify, request, render_template
 from flask_cors import CORS
 from drone import Mavic
 from drone_state import MissionState
+from mission_config import MissionConfig, DEFAULTS
 from probability_map import build_from_mission, load_grid, GRID_PATH
 from map_coordinates import map_geometry, get_map_coordinates
+from grid_cells import build_grid_cells
 from pyproj.exceptions import ProjError
 
 
@@ -97,6 +99,18 @@ def get_state():
     response.headers["Cache-Control"] = "no-store"
     return response
 
+
+@app.route("/grid_cells", methods=["GET"])
+def get_grid_cells():
+    """Return exact geographic polygons for all terrain cells."""
+    try:
+        response = jsonify(build_grid_cells(load_grid(GRID_PATH)))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    except (OSError, ValueError, KeyError, TypeError, ProjError):
+        return jsonify(
+            error="Grid geometry unavailable. Check Webots terrain data."
+        ), 503
 
 @app.route("/map_geometry", methods=["GET"])
 def get_map_geometry():
@@ -190,6 +204,7 @@ def get_mission():
     return jsonify({
         "mission_state": robot.state.mission_state.value,
         "mission": robot.mission.to_dict(),
+        "defaults": DEFAULTS,
     })
 
 
@@ -216,40 +231,45 @@ def post_mission():
                 "errors": [{"field": None, "message": "body must be a JSON object"}],
             }), 400
 
-    errors = robot.mission.submit(incoming)
+    candidate = MissionConfig()
+    errors = candidate.submit(incoming)
     if errors:
         return jsonify({"status": "rejected", "errors": errors}), 400
 
-    # builds the probability map from the accepted mission
-    # and stores it on the robot. If the LKP is in water, replies with an error instead.
-    try:
-        probability_grid = build_from_mission(robot.mission.to_dict())
-        robot.cell_waypoints_wgs84 = probability_grid.pop("cell_waypoints")
-        robot.cell_waypoints = probability_grid.pop("cell_waypoints_local")
-        robot.probability_grid = probability_grid
-    except ValueError as error:
-        # Building the probability grid failed (LKP in water or off the map)
-        # clear the old map set state to IDLE and return reject
-        robot.probability_grid = None
-        robot.cell_waypoints = None
-        robot.cell_waypoints_wgs84 = None
-        robot.state.mission_state = MissionState.IDLE
-        return jsonify({
-            "status": "rejected",
-            "errors": [{"field": "last_known_position", "message": str(error)}],
-        }), 400
+    # Device capabilities are cached on the controller thread, never read via Flask.
+    camera_limits = getattr(robot, "camera_fov_limits", None)
+    selected_fov = math.radians(candidate.to_dict()["drone"]["camera_fov_degrees"])
+    if camera_limits is not None and not camera_limits[0] - 1e-6 <= selected_fov <= camera_limits[1] + 1e-6:
+        return jsonify(status="rejected", errors=[{
+            "field": "drone.camera_fov_degrees",
+            "message": "outside this camera's supported Zoom range; use mavic_2_pro.wbt"
+        }]), 400
 
-    # Sets the state to READY and replies “accepted”
+    # Stage everything before changing the accepted mission or its derived state.
+    try:
+        probability_grid = build_from_mission(candidate.to_dict())
+        waypoints_wgs84 = probability_grid.pop("cell_waypoints")
+        waypoints_local = probability_grid.pop("cell_waypoints_local")
+        area = make_search_area(candidate.to_dict())
+        coverage = CoverageGrid(area["x_min"], area["y_min"], area["width"], area["height"], cell_size=2)
+    except ValueError as error:
+        return jsonify(status="rejected", errors=[{
+            "field": "last_known_position", "message": str(error)
+        }]), 400
+    except (OSError, KeyError, TypeError, ProjError):
+        return jsonify(status="rejected", errors=[{
+            "field": "terrain", "message": "terrain map unavailable; reload Webots and try again"
+        }]), 503
+
+    robot.mission = candidate
+    robot.probability_grid = probability_grid
+    robot.cell_waypoints_wgs84 = waypoints_wgs84
+    robot.cell_waypoints = waypoints_local
+    robot.search_area = area
+    robot.coverage = coverage
     robot.state.mission_state = MissionState.READY
     robot.state.active_guidance = []   # modifiers belong to one mission
 
-    # make the search area from the mission info (#100)
-    area = make_search_area(robot.mission.to_dict())
-    robot.search_area = area
-
-    # make a new coverage grid that covers the search area
-    robot.coverage = CoverageGrid(area["x_min"], area["y_min"], area["width"], area["height"], cell_size=2)
-    
     return jsonify({"status": "accepted", "mission_state": robot.state.mission_state.value})
 
 

@@ -1,0 +1,23 @@
+#VRML_SIM R2025a utf8
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/dji/mavic/protos/Mavic2Pro.proto"
+WorldInfo { basicTimeStep 8 defaultDamping Damping { linear 0.5 angular 0.5 } }
+Viewpoint { position 10 -15 10 orientation 0.8 0.3 0.5 1.7 }
+Background { skyColor [0.6 0.7 0.8] }
+DirectionalLight { direction 0 0 -1 }
+Solid {
+  translation 0 0 -0.1
+  children [ Shape { appearance PBRAppearance { baseColor 0.3 0.6 0.3 roughness 1 metalness 0 } geometry Box { size 400 400 0.2 } } ]
+  boundingObject Box { size 400 400 0.2 }
+}
+Mavic2Pro {
+  translation 0 0 0.1
+  controller "characteristics_probe"
+  supervisor TRUE
+  bodySlot [
+    DistanceSensor { translation 0 0 -0.1 rotation 0 1 0 1.5707963267948966 name "ground distance" lookupTable [0 0 0 100 100 0] }
+    Lidar { translation 0 0 -0.05 numberOfLayers 1 maxRange 20 }
+  ]
+  cameraSlot [
+    Camera { width 400 height 240 near 0.2 fieldOfView 0.7853981633974483 zoom Zoom { minFieldOfView 0.3490658503988659 maxFieldOfView 1.5707963267948966 } }
+  ]
+}

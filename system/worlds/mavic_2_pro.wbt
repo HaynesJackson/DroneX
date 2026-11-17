@@ -92,6 +92,11 @@ Mavic2Pro {
       width 400
       height 240
       near 0.2
+      fieldOfView 0.7853981633974483
+      zoom Zoom {
+        minFieldOfView 0.3490658503988659
+        maxFieldOfView 1.5707963267948966
+      }
     }
   ]
 }
