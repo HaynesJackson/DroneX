@@ -9,6 +9,7 @@ from drone_state import DroneState,MissionState
 from mission_config import MissionConfig
 from mission_start import MissionStart,control_for
 from battery import Battery
+from mission_log import MissionLog
 from tasks import ProbabilitySearch,ReturnHomeTask
 stub=ModuleType('drone');stub.Mavic=type('Mavic',(),{})
 with patch.dict(sys.modules,{'drone':stub}):web_api=importlib.import_module('web_api')
@@ -155,6 +156,7 @@ class StartController(unittest.TestCase):
         robot.spawn_receiver.getQueueLength.return_value=0
         robot.home=None;robot.battery=Battery();robot.battery.percent=battery_percent
         robot.landing=False;robot.end_reason=None
+        robot.mission_log=MissionLog()
         robot.imu=Mock();robot.imu.getRollPitchYaw.return_value=[0,0,0]
         robot.gps=Mock();robot.gps.getValues.return_value=[0,0,2]
         robot.gps.WGS84=1;robot.gps.getCoordinateSystem.return_value=0

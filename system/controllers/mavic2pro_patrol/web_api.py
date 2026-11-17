@@ -14,6 +14,7 @@ from pyproj.exceptions import ProjError
 
 from search_area import make_search_area
 from coverage_grid import CoverageGrid
+from mission_log import MissionLog
 from commands import (COMMANDS, INTERRUPT_COMMANDS, BLOCKED_MESSAGE,
                       interrupt_blocked, record_guidance)
 
@@ -223,6 +224,8 @@ def post_mission():
 
     # make a new coverage grid that covers the search area
     robot.coverage = CoverageGrid(area["x_min"], area["y_min"], area["width"], area["height"], cell_size=2)
+    # start a new mission log for the results page (#103)
+    robot.mission_log = MissionLog()
     
     return jsonify({"status": "accepted", "mission_state": robot.state.mission_state.value})
 
@@ -234,6 +237,17 @@ def get_probability_map():
     if robot.probability_grid is None:
         return jsonify({"status": "not_ready"}), 404
     return jsonify(robot.probability_grid)
+
+@app.route("/results", methods=["GET"])
+def get_results():
+    """Send the mission results to the UI (#103)."""
+    robot = get_robot()
+
+    # no mission started yet, so nothing to show
+    if robot.home is None:
+        return jsonify({"status": "no mission yet"})
+
+    return jsonify(robot.mission_log.to_dict(robot.state, robot.coverage))
 
 
 @app.route("/cell_waypoints", methods=["GET"])
