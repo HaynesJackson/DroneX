@@ -17,6 +17,7 @@ class DroneState:
     def __init__(self):
         # Where the drone is, updated from sensors each tick
         self.position = [0.0, 0.0, 0.0]
+        self.position_valid = False
         self.heading = 0.0
         self.altitude = 0.0
         self.is_moving = False
@@ -59,6 +60,7 @@ class DroneState:
         """Convert to plain types so it can be sent as JSON."""
         return {
             "position": self.position,
+            "position_valid": self.position_valid,
             "heading": self.heading,
             "altitude": self.altitude,
             "is_moving": self.is_moving,
