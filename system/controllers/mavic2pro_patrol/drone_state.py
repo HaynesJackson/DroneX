@@ -10,12 +10,14 @@ class MissionState(Enum):
     INVESTIGATING = "investigating"  # Doing a time-boxed operator task
     CONFIRMING = "confirming"  # Person detected, waiting for operator confirmation
     FOUND = "found"  # Operator confirmed the person
+    ENDED = "ended" # Drone landed back home, mission is over (#75)
 
 
 class DroneState:
     def __init__(self):
         # Where the drone is, updated from sensors each tick
         self.position = [0.0, 0.0, 0.0]
+        self.position_valid = False
         self.heading = 0.0
         self.altitude = 0.0
         self.is_moving = False
@@ -44,6 +46,8 @@ class DroneState:
         # KR-07 (#96): battery
         self.battery_percent = 100
         self.low_battery = False
+        # How the mission ended (#75)
+        self.end_reason = None
 
         # Bumped each time a command is accepted, so the UI can confirm
         self.last_command_id = 0
@@ -56,6 +60,7 @@ class DroneState:
         """Convert to plain types so it can be sent as JSON."""
         return {
             "position": self.position,
+            "position_valid": self.position_valid,
             "heading": self.heading,
             "altitude": self.altitude,
             "is_moving": self.is_moving,
@@ -75,6 +80,7 @@ class DroneState:
             "task_stack_depth": self.task_stack_depth,
             "battery_percent": round(self.battery_percent, 1),
             "low_battery": self.low_battery,
+            "end_reason" : self.end_reason,
             "last_guidance": self.last_guidance,
             "active_guidance": self.active_guidance,
         }

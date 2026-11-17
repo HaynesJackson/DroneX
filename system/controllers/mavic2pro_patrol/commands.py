@@ -103,6 +103,8 @@ def handle_confirm_detection(drone, params):
     drone.state.detection_pending = False
     drone.state.mission_state = MissionState.FOUND
     print("person confirmed at", drone.state.detection_location)
+    # person found, so fly home and end the mission (#75)
+    drone.return_home("person found")
     return PLAN_UPDATED, "Person confirmed. Mission marked found."
 
 
@@ -116,7 +118,12 @@ def handle_reject_detection(drone, params):
     print("detection rejected, resuming search")
     return PLAN_UPDATED, "Detection rejected. Search resumed."
 
-
+def handle_return_home(drone, params):
+    """Operator tells the drone to come home and end the mission (#75)."""
+    if drone.current_task is not None and drone.current_task.name == "return_home":
+        return NO_CHANGE, "Already going home."
+    drone.return_home("operator")
+    return PLAN_UPDATED, "Going home and ending the mission."
 # Modifiers change the search plan without touching current_task.
 # dispatch() adds each processed one to state.active_guidance.
 MODIFIER_COMMANDS = (
@@ -328,6 +335,7 @@ COMMANDS = {
     "prioritize_cell": CommandDefinition(handle_prioritize_cell, _validate_cell_params),
     "unprioritize_cell": CommandDefinition(handle_unprioritize_cell, _validate_cell_params),
     "suggest_direction": CommandDefinition(handle_suggest_direction, _validate_direction_params),
+    "return_home": CommandDefinition(handle_return_home, _validate_no_params),
 }
 
 
