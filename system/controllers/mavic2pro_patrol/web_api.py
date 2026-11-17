@@ -9,7 +9,7 @@ from flask_cors import CORS
 from drone import Mavic
 from drone_state import MissionState
 from mission_config import MissionConfig, DEFAULTS
-from probability_map import build_from_mission, load_grid, GRID_PATH
+from probability_map import build_from_mission, cells_for_drawing, load_grid, GRID_PATH
 from map_coordinates import map_geometry, get_map_coordinates
 from grid_cells import build_grid_cells
 from pyproj.exceptions import ProjError
@@ -79,6 +79,12 @@ def get_state():
     # Keep the pending queue visible even while another task (such as an
     # investigation interrupt) is running instead of probability search.
     data["prioritized_cells"] = plan.prioritized_cells if plan is not None else []
+    data["excluded_cells"] = (
+        [list(cell) for cell in sorted(plan.excluded_cells)] if plan is not None else []
+    )
+    data["completed_cells"] = (
+        [list(cell) for cell in sorted(plan.completed_cells)] if plan is not None else []
+    )
     current_cell = plan.current_cell if plan is not None else None
     data["search_target_cell"] = list(current_cell) if current_cell is not None else None
 
@@ -288,6 +294,11 @@ def get_cell_waypoints():
     robot = get_robot()
     if robot.cell_waypoints is None or robot.probability_grid is None:
         return jsonify({"status": "not_ready"}), 404
+    search_cells = cells_for_drawing(
+        load_grid(GRID_PATH), robot.probability_grid["probabilities"]
+    )
+    for cell in search_cells:
+        cell["navigation_center"] = robot.cell_waypoints[cell["row"]][cell["col"]]
     return jsonify({
         "coordinate_system": "WGS84",
         "coordinate_order": ["latitude", "longitude"],
@@ -295,6 +306,7 @@ def get_cell_waypoints():
         "num_rows": robot.probability_grid["num_rows"],
         "num_cols": robot.probability_grid["num_cols"],
         "cell_waypoints": robot.cell_waypoints_wgs84,
+        "search_cells": search_cells,
         "navigation_coordinate_system": "Webots ENU meters",
         "navigation_coordinate_order": ["x", "y"],
         "navigation_cell_waypoints": robot.cell_waypoints,

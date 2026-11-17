@@ -30,6 +30,8 @@ Returns current drone state.
   "last_guidance": null,
   "active_guidance": [],
   "prioritized_cells": [],
+  "excluded_cells": [],
+  "completed_cells": [],
   "search_target_cell": null
 }
 ```
@@ -97,7 +99,8 @@ and is not added to it. See modifiers under `POST /command`.
 order they will be searched. A cell is removed from this list when selected as
 the current target. `search_target_cell` reports that active probability-search
 cell, including while an interrupt task is running; it is `null` before the
-search selects a cell.
+search selects a cell. `excluded_cells` and `completed_cells` list the cell
+indexes currently excluded from search and already completed, respectively.
 
 Probability search travels to a cell's center, follows a square spiral, records
 that cell once, and continues to the next eligible cell in probability order.
@@ -135,8 +138,11 @@ has been accepted. `cell_waypoints` uses WGS84 `[latitude, longitude]` pairs
 for geographic clients. `navigation_cell_waypoints` contains the same points
 in Webots ENU `[x, y]` meters for flight navigation. Both are row-major and
 indexed like the terrain labels and probability grid. The response includes
-the coordinate systems, axis orders, cell size, and grid dimensions. Before a
-valid mission is accepted, the endpoint returns 404.
+the coordinate systems, axis orders, cell size, and grid dimensions.
+`search_cells` contains each positive-probability cell's `row`, `col`,
+`probability`, four WGS84 `corners`, and a Webots ENU `navigation_center`
+`[x, y]`, ready for map display and area guidance. Before a valid mission is
+accepted, the endpoint returns 404.
 
 ### GET /camera/stream
 
