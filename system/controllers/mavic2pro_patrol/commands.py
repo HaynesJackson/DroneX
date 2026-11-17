@@ -126,7 +126,10 @@ def handle_return_home(drone, params):
     return PLAN_UPDATED, "Going home and ending the mission."
 # Modifiers change the search plan without touching current_task.
 # dispatch() adds each processed one to state.active_guidance.
-MODIFIER_COMMANDS = ("exclude_area", "prioritize_area", "suggest_direction")
+MODIFIER_COMMANDS = (
+    "exclude_area", "exclude_cell", "prioritize_area", "prioritize_cell",
+    "unprioritize_cell", "unexclude_cell", "suggest_direction",
+)
 
 
 def handle_exclude_area(drone: "Mavic", params):
@@ -137,20 +140,95 @@ def handle_exclude_area(drone: "Mavic", params):
     newly_excluded = 0
     for row, row_points in enumerate(waypoints):
         for col, (x, y) in enumerate(row_points):
-            cell = (row, col)
             if ((x - location[0]) ** 2 + (y - location[1]) ** 2 <= radius ** 2
-                    and cell not in plan.excluded_cells
-                    and cell not in plan.completed_cells):
-                plan.exclude_cell(cell)
+                    and plan.exclude_cell((row, col))):
                 newly_excluded += 1
     if newly_excluded == 0:
         return NO_CHANGE, f"No unsearched cells around {_fmt_xy(location)}, no change."
     return PLAN_UPDATED, f"Excluded {newly_excluded} cells around {_fmt_xy(location)} from the search."
 
 
+def handle_exclude_cell(drone: "Mavic", params):
+    plan = drone.search_plan
+    if plan is None:
+        return NO_CHANGE, "No search plan yet, nothing to exclude."
+
+    cell = params["cell"]
+    if not plan.valid_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is outside the search grid."
+    if not plan.exclude_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is already excluded or completed."
+    return PLAN_UPDATED, f"Cell {cell} excluded from the search."
+
+
+def handle_unexclude_cell(drone: "Mavic", params):
+    plan = drone.search_plan
+    if plan is None:
+        return NO_CHANGE, "No search plan yet, nothing to restore."
+
+    cell = params["cell"]
+    if not plan.valid_cell(cell) or not plan.unexclude_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is not currently excluded."
+    return PLAN_UPDATED, f"Cell {cell} restored to the search."
+
+
+def handle_clear_guidance(drone: "Mavic", params):
+    plan = getattr(drone, "search_plan", None)
+    excluded_count = priority_count = 0
+    if plan is not None:
+        excluded_count, priority_count = plan.clear_guidance()
+
+    had_guidance = bool(drone.state.active_guidance)
+    drone.state.active_guidance = []
+    if not had_guidance and not excluded_count and not priority_count:
+        return NO_CHANGE, "No active guidance to clear."
+    return PLAN_UPDATED, (
+        f"Cleared {excluded_count} exclusions and {priority_count} pending priorities."
+    )
+
+
 def handle_prioritize_area(drone: "Mavic", params):
-    return NO_CHANGE, (f"Priority for {_fmt_xy(params['location'])} recorded. "
-                       "The search does not use priorities yet.")
+    plan, waypoints = drone.search_plan, drone.cell_waypoints
+    if plan is None or waypoints is None:
+        return NO_CHANGE, "No search plan yet, nothing to prioritize."
+
+    location, radius = params["location"], params["radius"]
+    added = 0
+    # Area selections enqueue matching cells in row-major order. Separate
+    # area commands still retain the order in which the operator sent them.
+    for row, row_points in enumerate(waypoints):
+        for col, (x, y) in enumerate(row_points):
+            if ((x - location[0]) ** 2 + (y - location[1]) ** 2 <= radius ** 2
+                    and plan.prioritize_cell((row, col))):
+                added += 1
+
+    if added == 0:
+        return NO_CHANGE, f"No new unsearched cells around {_fmt_xy(location)} to prioritize."
+    return PLAN_UPDATED, (f"Added {added} cells around {_fmt_xy(location)} to the priority queue.")
+
+
+def handle_prioritize_cell(drone: "Mavic", params):
+    plan = drone.search_plan
+    if plan is None:
+        return NO_CHANGE, "No search plan yet, nothing to prioritize."
+
+    cell = params["cell"]
+    if not plan.valid_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is outside the search grid."
+    if not plan.prioritize_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is already active, queued, or not searchable."
+    return PLAN_UPDATED, f"Cell {cell} added to the priority queue."
+
+
+def handle_unprioritize_cell(drone: "Mavic", params):
+    plan = drone.search_plan
+    if plan is None:
+        return NO_CHANGE, "No search plan yet, nothing to remove from the priority queue."
+
+    cell = params["cell"]
+    if not plan.valid_cell(cell) or not plan.unprioritize_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is not in the pending priority queue."
+    return PLAN_UPDATED, f"Cell {cell} removed from the priority queue."
 
 
 def handle_suggest_direction(drone: "Mavic", params):
@@ -201,6 +279,20 @@ def _validate_area_params(params):
     return None
 
 
+def _validate_cell_params(params):
+    cell = params.get("cell")
+    if (not isinstance(cell, (list, tuple)) or len(cell) != 2
+            or any(not isinstance(index, int) or isinstance(index, bool) or index < 0
+                   for index in cell)):
+        return "params.cell must be an array of two non-negative integer indexes [row, col]"
+    return None
+
+
+def _validate_no_params(params):
+    # These command handlers need no command-specific fields.
+    return None
+
+
 def _validate_direction_params(params):
     heading = params.get("heading")
     if not _is_number(heading) or not 0 <= heading < 360:
@@ -223,11 +315,6 @@ def _validate_mission_config_params(params):
     return None
 
 
-def _validate_no_params(params):
-    # These command handlers need no command-specific fields.
-    return None
-
-
 @dataclass(frozen=True)
 class CommandDefinition:
     handler: Callable
@@ -241,7 +328,12 @@ COMMANDS = {
     "confirm_detection": CommandDefinition(handle_confirm_detection, _validate_no_params),
     "reject_detection": CommandDefinition(handle_reject_detection, _validate_no_params),
     "exclude_area": CommandDefinition(handle_exclude_area, _validate_area_params),
+    "exclude_cell": CommandDefinition(handle_exclude_cell, _validate_cell_params),
+    "unexclude_cell": CommandDefinition(handle_unexclude_cell, _validate_cell_params),
+    "clear_guidance": CommandDefinition(handle_clear_guidance, _validate_no_params),
     "prioritize_area": CommandDefinition(handle_prioritize_area, _validate_area_params),
+    "prioritize_cell": CommandDefinition(handle_prioritize_cell, _validate_cell_params),
+    "unprioritize_cell": CommandDefinition(handle_unprioritize_cell, _validate_cell_params),
     "suggest_direction": CommandDefinition(handle_suggest_direction, _validate_direction_params),
     "return_home": CommandDefinition(handle_return_home, _validate_no_params),
 }

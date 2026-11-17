@@ -274,6 +274,8 @@ def cells_for_drawing(grid, probabilities):
                 "y_min": south_y, "y_max": north_y,
             })
             cells.append({
+                "row": row,
+                "col": col,
                 "south": min(corner[0] for corner in corners),
                 "west": min(corner[1] for corner in corners),
                 "north": max(corner[0] for corner in corners),

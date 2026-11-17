@@ -18,7 +18,9 @@
 
 <body class="h-screen flex flex-col">
 
-<div class="flex-1 flex flex-col min-h-0" x-data="missionApp" @dronex-grid-select.window="selectGridCell($event.detail)" @dronex-grid-active.window="activeCell = $event.detail.cell">
+<div class="flex-1 flex flex-col min-h-0" x-data="missionApp"
+     @dronex-grid-select.window="selectGridCell($event.detail)"
+     @dronex-grid-active.window="activeCell = $event.detail.cell">
         <!-- Compact mission status header -->
         <header class="dx-header">
             <h1>DroneX <span style="font-weight:400;color:#b9c8d8">/ Mission Control</span></h1>
@@ -118,11 +120,17 @@
                                 @click="checkGuidanceStatus()">Refresh command status</button>
                     </form>
 
-                    <div class="dx-future-guidance" aria-label="Future area guidance controls">
-                        <button type="button" disabled title="Area prioritization is not available on this controller">Prioritize</button>
-                        <button type="button" disabled title="Area exclusion is not available on this controller">Exclude</button>
+                    <div class="dx-cell-guidance" aria-label="Selected cell guidance controls">
+                        <button type="button" @click="applySelectedCellGuidance('prioritize')"
+                            :disabled="!canUpdateSelectedCellGuidance('prioritize')"
+                            :class="selectedCellIsPrioritized() ? 'dx-guidance-prioritized' : ''"
+                            x-text="selectedCellPriorityLabel()"></button>
+                        <button type="button" @click="applySelectedCellGuidance('exclude')"
+                            :disabled="!canUpdateSelectedCellGuidance('exclude')"
+                            :class="selectedCellIsExcluded() ? 'dx-guidance-excluded' : ''"
+                            x-text="selectedCellExclusionLabel()"></button>
                     </div>
-                    <p class="dx-meta dx-future-note">Prioritize and Exclude require the corresponding controller integration.</p>
+                    <p class="dx-meta dx-guidance-note">Select a cell on the map to prioritize it or exclude it from search. Priority follows the order you select cells.</p>
                     <div x-show="activeCell" class="dx-active-cell">
                         <h3>Active investigation</h3>
                         <p x-text="activeCell ? 'Cell ' + activeCell.id + ' · controller task in progress' : ''"></p>
@@ -578,6 +586,16 @@
                             cameraFps: 5,
                             cameraStreamEnabled: true,
                             cameraSettingsError: '',
+                            guidanceMode: null,
+                            guidanceRadius: 10,
+                            guidanceCommandQueue: [],
+                            guidanceActiveCommand: null,
+                            guidanceCommandBusy: false,
+                            modifierMessage: '',
+                            modifierError: false,
+                            searchableCellKeys: null,
+                            searchableCellsBusy: false,
+                            searchableCellAttemptAt: 0,
 
                             init() {
                                 this.updateTime();
@@ -594,6 +612,184 @@
 
                             updateTime() {
                                 this.time = new Date().toLocaleTimeString();
+                            },
+
+                            setGuidanceMode(mode) {
+                                this.guidanceMode = mode;
+                                this.modifierError = false;
+                                this.modifierMessage = '';
+                            },
+
+                            async loadSearchableCells() {
+                                if (this.searchableCellsBusy) return;
+                                this.searchableCellsBusy = true;
+                                this.searchableCellAttemptAt = Date.now();
+                                try {
+                                    const response = await fetch('/cell_waypoints', {cache: 'no-store'});
+                                    if (!response.ok) throw new Error('Search cells are unavailable.');
+                                    const data = await response.json();
+                                    if (['searching', 'investigating'].includes(this.missionState) &&
+                                        Array.isArray(data.search_cells)) {
+                                        this.searchableCellKeys = new Set(data.search_cells.map(cell => `${cell.row},${cell.col}`));
+                                    }
+                                } catch (error) {
+                                    console.warn('Could not load searchable cells for guidance.', error);
+                                } finally {
+                                    this.searchableCellsBusy = false;
+                                }
+                            },
+
+                            selectGuidanceCell(detail) {
+                                const cell = detail?.cell;
+                                if (!Array.isArray(cell) || cell.length !== 2 || !this.guidanceMode) return;
+                                if (this.missionState !== 'searching' && this.missionState !== 'investigating') return;
+                                if (this.controllerStatus !== 'connected') {
+                                    this.modifierError = true;
+                                    this.modifierMessage = 'Wait for a fresh controller connection before sending guidance.';
+                                    return;
+                                }
+
+                                if (this.guidanceMode === 'prioritize-area' || this.guidanceMode === 'exclude-area') {
+                                    const location = detail?.location;
+                                    const radius = Number(this.guidanceRadius);
+                                    if (!Array.isArray(location) || location.length !== 2 ||
+                                        !location.every(value => typeof value === 'number' && Number.isFinite(value)) ||
+                                        !Number.isFinite(radius) || radius <= 0) {
+                                        this.modifierError = true;
+                                        this.modifierMessage = 'Enter a positive area radius before selecting a map location.';
+                                        return;
+                                    }
+                                    const type = this.guidanceMode === 'prioritize-area' ? 'prioritize_area' : 'exclude_area';
+                                    this.queueGuidanceCommand(type, null, { location, radius });
+                                    return;
+                                }
+
+                                const key = cell.join(',');
+                                let prioritized = (this.telemetry?.prioritized_cells || [])
+                                    .some(item => item.join(',') === key);
+                                let excluded = (this.telemetry?.excluded_cells || [])
+                                    .some(item => item.join(',') === key);
+                                const queuedCommands = [
+                                    ...(this.guidanceActiveCommand ? [this.guidanceActiveCommand] : []),
+                                    ...this.guidanceCommandQueue
+                                ];
+                                for (const command of queuedCommands) {
+                                    if (command.type === 'clear_guidance') {
+                                        prioritized = false;
+                                        excluded = false;
+                                    } else if (command.params?.cell?.join(',') === key) {
+                                        if (command.type === 'prioritize_cell') prioritized = true;
+                                        if (command.type === 'unprioritize_cell') prioritized = false;
+                                        if (command.type === 'exclude_cell') excluded = true;
+                                        if (command.type === 'unexclude_cell') excluded = false;
+                                    }
+                                }
+
+                                if (this.guidanceMode === 'prioritize') {
+                                    if (!this.searchableCellKeys) {
+                                        this.modifierError = true;
+                                        this.modifierMessage = 'Search cells are still loading. Try selecting the cell again shortly.';
+                                        return;
+                                    }
+                                    if (!this.searchableCellKeys.has(key)) {
+                                        this.modifierError = true;
+                                        this.modifierMessage = 'Only cells with remaining search probability can be prioritized.';
+                                        return;
+                                    }
+                                    if (this.telemetry?.search_target_cell?.join(',') === key && !prioritized) {
+                                        this.modifierError = true;
+                                        this.modifierMessage = 'The cell already being searched cannot be added to the pending queue.';
+                                        return;
+                                    }
+                                    this.queueGuidanceCommand(prioritized ? 'unprioritize_cell' : 'prioritize_cell', cell);
+                                } else {
+                                    this.queueGuidanceCommand(excluded ? 'unexclude_cell' : 'exclude_cell', cell);
+                                }
+                            },
+
+                            queueGuidanceCommand(type, cell = null, extraParams = {}) {
+                                const params = cell ? { cell: [...cell], ...extraParams } : { ...extraParams };
+                                this.guidanceCommandQueue.push({ type, params });
+                                this.modifierError = false;
+                                this.modifierMessage = '';
+                                this.processGuidanceCommands();
+                            },
+
+                            formatGuidanceEntry(entry) {
+                                const type = (entry?.type || 'guidance').replaceAll('_', ' ');
+                                const params = entry?.params || {};
+                                if (Array.isArray(params.cell)) return `${type} · cell [${params.cell.join(', ')}]`;
+                                if (Array.isArray(params.location)) {
+                                    return `${type} · radius ${params.radius} m at (${params.location.map(value => Number(value).toFixed(1)).join(', ')})`;
+                                }
+                                return type;
+                            },
+
+                            async processGuidanceCommands() {
+                                if (this.guidanceCommandBusy) return;
+                                this.guidanceCommandBusy = true;
+                                try {
+                                    while (this.guidanceCommandQueue.length) {
+                                        const command = this.guidanceCommandQueue[0];
+                                        this.guidanceActiveCommand = command;
+                                        let commandId = null;
+                                        while (commandId === null) {
+                                            const response = await fetch('/command', {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify(command),
+                                                cache: 'no-store'
+                                            });
+                                            const result = await response.json().catch(() => ({}));
+                                            if (response.status === 409 && result.error?.includes('previous command is still being delivered')) {
+                                                await new Promise(resolve => setTimeout(resolve, 200));
+                                                continue;
+                                            }
+                                            if (!response.ok) {
+                                                throw new Error(result.error || `HTTP ${response.status}`);
+                                            }
+                                            commandId = result.command_id;
+                                            this.modifierMessage = 'Guidance accepted; waiting for the drone to apply it.';
+                                        }
+
+                                        while (true) {
+                                            try {
+                                                const response = await fetch('/state', { cache: 'no-store' });
+                                                if (response.ok) {
+                                                    const state = await response.json();
+                                                    const last = state.last_guidance;
+                                                    if (last && last.command_id >= commandId &&
+                                                        (last.command_id > commandId || ['processed', 'failed'].includes(last.status))) {
+                                                        this.telemetry = state;
+                                                        this.missionState = state.mission_state;
+                                                        this.lastGuidance = last;
+                                                        this.modifierError = last.command_id === commandId &&
+                                                            (last.status === 'failed' || last.outcome !== 'plan_updated');
+                                                        this.modifierMessage = last.command_id === commandId
+                                                            ? last.message
+                                                            : 'Guidance applied.';
+                                                        break;
+                                                    }
+                                                }
+                                            } catch (error) {
+                                                // Keep waiting; the command may already be accepted by the controller.
+                                            }
+                                            await new Promise(resolve => setTimeout(resolve, 250));
+                                        }
+                                        this.guidanceCommandQueue.shift();
+                                        this.guidanceActiveCommand = null;
+                                    }
+                                } catch (error) {
+                                    this.modifierError = true;
+                                    this.modifierMessage = `Guidance command rejected: ${error.message}`;
+                                    this.guidanceCommandQueue.shift();
+                                    this.guidanceActiveCommand = null;
+                                    if (this.guidanceCommandQueue.length) {
+                                        setTimeout(() => this.processGuidanceCommands(), 500);
+                                    }
+                                } finally {
+                                    this.guidanceCommandBusy = false;
+                                }
                             },
 
                             async fetchMissionState() {
@@ -695,6 +891,14 @@
                                     this.observeGuidance(this.lastGuidance);
                                     this.telemetry = data;
                                     this.missionState = data.mission_state;
+                                    if (!['searching', 'investigating'].includes(data.mission_state)) {
+                                        this.searchableCellKeys = null;
+                                        this.searchableCellAttemptAt = 0;
+                                        if (this.guidanceMode) this.setGuidanceMode(null);
+                                    } else if (!this.searchableCellKeys && !this.searchableCellsBusy &&
+                                               Date.now() - this.searchableCellAttemptAt >= 3000) {
+                                        this.loadSearchableCells();
+                                    }
 
                                     if (this.lastSimTick === null) {
                                         this.lastSimTick = data.sim_tick;
@@ -1029,7 +1233,71 @@
 
                             selectGridCell(cell) {
                                 this.selectedCell = cell;
+                                if (this.guidanceMode) {
+                                    this.selectGuidanceCell({
+                                        cell: [cell.row, cell.col],
+                                        location: cell.center_local
+                                    });
+                                    return;
+                                }
                                 this.prepareCellInvestigation(cell);
+                            },
+
+                            selectedCellKey() {
+                                return this.selectedCell && Number.isInteger(this.selectedCell.row) &&
+                                    Number.isInteger(this.selectedCell.col)
+                                    ? `${this.selectedCell.row},${this.selectedCell.col}`
+                                    : null;
+                            },
+
+                            selectedCellIsPrioritized() {
+                                const key = this.selectedCellKey();
+                                return !!key && (this.telemetry?.prioritized_cells || [])
+                                    .some(cell => cell.join(',') === key);
+                            },
+
+                            selectedCellIsExcluded() {
+                                const key = this.selectedCellKey();
+                                return !!key && (this.telemetry?.excluded_cells || [])
+                                    .some(cell => cell.join(',') === key);
+                            },
+
+                            selectedCellPriorityLabel() {
+                                return this.selectedCellIsPrioritized() ? 'Remove priority' : 'Prioritize cell';
+                            },
+
+                            selectedCellExclusionLabel() {
+                                return this.selectedCellIsExcluded() ? 'Restore cell' : 'Exclude cell';
+                            },
+
+                            canUpdateSelectedCellGuidance(kind) {
+                                const key = this.selectedCellKey();
+                                if (!key || this.controllerStatus !== 'connected' || this.guidanceCommandBusy ||
+                                    !['searching', 'investigating'].includes(this.missionState)) return false;
+
+                                if (kind === 'prioritize') {
+                                    if (this.selectedCellIsPrioritized()) return true;
+                                    return !!this.searchableCellKeys?.has(key) &&
+                                        !this.selectedCellIsExcluded() &&
+                                        !(this.telemetry?.completed_cells || []).some(cell => cell.join(',') === key) &&
+                                        this.telemetry?.search_target_cell?.join(',') !== key;
+                                }
+
+                                if (kind === 'exclude') {
+                                    if (this.selectedCellIsExcluded()) return true;
+                                    return !(this.telemetry?.completed_cells || []).some(cell => cell.join(',') === key);
+                                }
+                                return false;
+                            },
+
+                            applySelectedCellGuidance(kind) {
+                                const key = this.selectedCellKey();
+                                if (!key || !this.canUpdateSelectedCellGuidance(kind)) return;
+                                const cell = [this.selectedCell.row, this.selectedCell.col];
+                                const type = kind === 'prioritize'
+                                    ? (this.selectedCellIsPrioritized() ? 'unprioritize_cell' : 'prioritize_cell')
+                                    : (this.selectedCellIsExcluded() ? 'unexclude_cell' : 'exclude_cell');
+                                this.queueGuidanceCommand(type, cell);
                             },
 
                             openInvestigationEditor(cell = null) {
@@ -1275,11 +1543,12 @@
                             let droneMarker = null;
                             let latestTelemetry = null;
                             let closed = false;
+                            let gridOverlayPromise = null;
 
                             return {
                                 async initMap() {
                                     map = L.map(this.$refs.mapContainer).setView([0, 0], 2);
-                                    window.DroneXGrid.mount(map);
+                                    gridOverlayPromise = window.DroneXGrid.mount(map);
                                     L.tileLayer('https://tile.jawg.io/jawg-terrain/{z}/{x}/{y}{r}.png?access-token={accessToken}', {
                                         attribution: '<a href="https://jawg.io">Jawg Maps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
                                         minZoom: 0,
@@ -1329,6 +1598,9 @@
 
                                 destroy() {
                                     closed = true;
+                                    if (gridOverlayPromise) {
+                                        Promise.resolve(gridOverlayPromise).then(overlay => overlay?.destroy());
+                                    }
                                     if (map) map.remove();
                                 },
                             };
@@ -1362,6 +1634,77 @@
                         </p>
                     </div>
                 </section>
+                <details x-show="missionState === 'searching' || missionState === 'investigating'"
+                         class="dx-camera-settings mb-3"
+                         aria-label="Search guidance controls">
+                    <summary>Search Guidance</summary>
+                    <div class="pt-2 text-white text-sm">
+                    <p class="text-xs text-gray-300 mb-2">Use the selected-cell actions in Cell Investigation, or apply guidance to an area by radius.</p>
+                    <div class="grid grid-cols-2 gap-2 mb-2">
+                        <button type="button"
+                            @click="setGuidanceMode(guidanceMode === 'prioritize-area' ? null : 'prioritize-area')"
+                            :disabled="controllerStatus !== 'connected'"
+                            :class="guidanceMode === 'prioritize-area' ? 'bg-amber-500' : 'bg-gray-600 hover:bg-gray-500'"
+                            class="py-1 rounded text-xs font-semibold disabled:opacity-40">Prioritize area</button>
+                        <button type="button"
+                            @click="setGuidanceMode(guidanceMode === 'exclude-area' ? null : 'exclude-area')"
+                            :disabled="controllerStatus !== 'connected'"
+                            :class="guidanceMode === 'exclude-area' ? 'bg-red-600' : 'bg-gray-600 hover:bg-gray-500'"
+                            class="py-1 rounded text-xs font-semibold disabled:opacity-40">Exclude area</button>
+                    </div>
+                    <p x-show="guidanceMode" class="text-xs text-sky-200 mb-2"
+                       x-text="guidanceMode === 'prioritize-area' ? 'Click a map location to queue searchable cells within the radius.' : 'Click a map location to exclude searchable cells within the radius.'"></p>
+                    <label x-show="guidanceMode === 'prioritize-area' || guidanceMode === 'exclude-area'"
+                           class="flex items-center justify-between gap-2 text-xs mb-2">
+                        <span>Area radius (m)</span>
+                        <input type="number" min="0.1" step="0.5" x-model.number="guidanceRadius"
+                               class="w-20 px-1 py-0.5 rounded bg-gray-700 text-white border border-gray-500">
+                    </label>
+                    <div class="border-t border-gray-600 pt-2 mt-2">
+                        <h3 class="text-xs font-semibold mb-1">Priority queue</h3>
+                        <p x-show="!telemetry?.prioritized_cells?.length" class="text-xs text-gray-400">No cells prioritized.</p>
+                        <ol class="space-y-1">
+                            <template x-for="(cell, index) in (telemetry?.prioritized_cells || [])" :key="'priority-' + cell.join(',')">
+                                <li class="flex items-center justify-between gap-2 text-xs">
+                                    <span><span x-text="index + 1"></span>. Cell <span x-text="'[' + cell.join(', ') + ']' "></span></span>
+                                    <button type="button" @click="queueGuidanceCommand('unprioritize_cell', cell)"
+                                        :disabled="guidanceCommandBusy || controllerStatus !== 'connected'" class="text-amber-300 hover:text-amber-100 disabled:opacity-40">Remove</button>
+                                </li>
+                            </template>
+                        </ol>
+                    </div>
+                    <div class="border-t border-gray-600 pt-2 mt-2">
+                        <h3 class="text-xs font-semibold mb-1">Excluded cells</h3>
+                        <p x-show="!telemetry?.excluded_cells?.length" class="text-xs text-gray-400">No cells excluded.</p>
+                        <ul class="space-y-1">
+                            <template x-for="cell in (telemetry?.excluded_cells || [])" :key="'excluded-' + cell.join(',')">
+                                <li class="flex items-center justify-between gap-2 text-xs">
+                                    <span x-text="'Cell [' + cell.join(', ') + ']' "></span>
+                                    <button type="button" @click="queueGuidanceCommand('unexclude_cell', cell)"
+                                        :disabled="guidanceCommandBusy || controllerStatus !== 'connected'" class="text-sky-300 hover:text-sky-100 disabled:opacity-40">Restore</button>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
+                    <button type="button" @click="queueGuidanceCommand('clear_guidance')"
+                        :disabled="guidanceCommandBusy || controllerStatus !== 'connected' || !(telemetry?.prioritized_cells?.length || telemetry?.excluded_cells?.length || telemetry?.active_guidance?.length)"
+                        class="w-full mt-3 py-1 bg-gray-600 hover:bg-gray-500 rounded text-xs disabled:opacity-40 disabled:cursor-not-allowed">
+                        Clear all guidance
+                    </button>
+                    <details x-show="telemetry?.active_guidance?.length" class="mt-2 text-xs">
+                        <summary class="cursor-pointer text-gray-300">Active guidance history (<span x-text="telemetry?.active_guidance?.length || 0"></span>)</summary>
+                        <ul class="mt-1 space-y-1 max-h-24 overflow-y-auto text-gray-300">
+                            <template x-for="entry in (telemetry?.active_guidance || [])" :key="entry.command_id">
+                                <li x-text="formatGuidanceEntry(entry)"></li>
+                            </template>
+                        </ul>
+                    </details>
+                    <p x-show="guidanceCommandBusy" class="mt-2 text-xs text-yellow-200">Sending guidance to the drone…</p>
+                    <p x-show="modifierMessage" class="mt-2 text-xs"
+                       :class="modifierError ? 'text-red-300' : 'text-green-300'"
+                       x-text="modifierMessage"></p>
+                    </div>
+                </details>
                 <h2 class="text-white font-semibold mb-2">Live Camera</h2>
                 <p x-show="controllerStatus !== 'connected'"
                    class="mb-2 text-yellow-300 text-xs font-medium">

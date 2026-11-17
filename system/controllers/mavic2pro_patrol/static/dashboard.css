@@ -117,9 +117,12 @@ body {background:var(--dx-bg)}
 .dx-action-help {margin-top:8px}
 .dx-command-feedback {font-size:12px;line-height:1.5;color:#2a5688;background:#eef5fc;padding:8px;border-radius:4px;margin-top:8px;overflow-wrap:anywhere}
 .dx-command-error {color:#982c2c;background:#fff0ef}
-.dx-future-guidance {display:flex;gap:8px;margin:12px 0 5px}
-.dx-future-guidance button {flex:1;min-width:0;border:1px solid var(--dx-border);background:#f0f3f6;color:#8794a3;border-radius:5px;font-size:12px;padding:7px;cursor:not-allowed}
-.dx-future-note {margin-bottom:8px}
+.dx-cell-guidance {display:flex;gap:8px;margin:12px 0 5px}
+.dx-cell-guidance button {flex:1;min-width:0;border:1px solid var(--dx-border);background:#f0f3f6;color:#34495e;border-radius:5px;font-size:12px;padding:7px;cursor:pointer;transition:background .15s,border-color .15s}
+.dx-cell-guidance button:disabled {color:#8794a3;opacity:.6;cursor:not-allowed}
+.dx-cell-guidance button.dx-guidance-prioritized {border-color:#d97706;background:#fff2d2;color:#8a4b00}
+.dx-cell-guidance button.dx-guidance-excluded {border-color:#dc2626;background:#fff0ef;color:#982c2c}
+.dx-guidance-note {margin-bottom:8px}
 .dx-active-cell {border-top:1px solid var(--dx-border);margin-top:10px;padding-top:10px}
 .dx-active-cell p {font-size:12px;color:#9a6216;margin-top:5px}
 .dx-guidance-shortcut {margin-bottom:12px}

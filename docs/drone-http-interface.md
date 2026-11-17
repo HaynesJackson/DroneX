@@ -28,7 +28,11 @@ Returns current drone state.
   "end_reason": null,
   "last_command_id": 0,
   "last_guidance": null,
-  "active_guidance": []
+  "active_guidance": [],
+  "prioritized_cells": [],
+  "excluded_cells": [],
+  "completed_cells": [],
+  "search_target_cell": null
 }
 ```
 
@@ -87,8 +91,16 @@ automatically marked completed.
 | `investigate` | `phase` (`transit` or `search`), `center`, `waypoint`, `waypoint_count`, `time_left` (seconds) |
 | `return_home` | `home` `[x, y]` |
 
-`active_guidance` lists every modifier accepted for the current mission, oldest
-first, as `{"command_id", "type", "params"}`. See modifiers under `POST /command`.
+`active_guidance` lists accepted guidance modifiers since the mission started or
+the most recent `clear_guidance`, oldest first, as
+`{"command_id", "type", "params"}`. A `clear_guidance` command empties the list
+and is not added to it. See modifiers under `POST /command`.
+`prioritized_cells` lists pending priority cells as `[row, col]` pairs in the
+order they will be searched. A cell is removed from this list when selected as
+the current target. `search_target_cell` reports that active probability-search
+cell, including while an interrupt task is running; it is `null` before the
+search selects a cell. `excluded_cells` and `completed_cells` list the cell
+indexes currently excluded from search and already completed, respectively.
 
 Probability search travels to a cell's center, follows a square spiral, records
 that cell once, and continues to the next eligible cell in probability order.
@@ -126,8 +138,11 @@ has been accepted. `cell_waypoints` uses WGS84 `[latitude, longitude]` pairs
 for geographic clients. `navigation_cell_waypoints` contains the same points
 in Webots ENU `[x, y]` meters for flight navigation. Both are row-major and
 indexed like the terrain labels and probability grid. The response includes
-the coordinate systems, axis orders, cell size, and grid dimensions. Before a
-valid mission is accepted, the endpoint returns 404.
+the coordinate systems, axis orders, cell size, and grid dimensions.
+`search_cells` contains each positive-probability cell's `row`, `col`,
+`probability`, four WGS84 `corners`, and a Webots ENU `navigation_center`
+`[x, y]`, ready for map display and area guidance. Before a valid mission is
+accepted, the endpoint returns 404.
 
 ### GET /camera/stream
 
@@ -370,15 +385,55 @@ accepted is added to `/state.active_guidance`.
   (greater than zero). Removes every unsearched probability cell whose center
   is inside the circle from the search plan. Guidance: `plan_updated` with the
   number of cells excluded, or `no_change` if there were none to exclude.
-- `prioritize_area`: same params as `exclude_area`. Recorded only; the search
-  does not use priorities yet. Guidance: `no_change`.
+- `exclude_cell`: `params.cell` is a `[row, col]` pair of non-negative integer
+  indexes. Removes that cell from the search plan and from the pending priority
+  queue. If it is the active target, the search selects another cell on its
+  next step. Completed cells are unchanged. Guidance: `plan_updated`, or
+  `no_change` if the cell is already excluded or completed.
+- `unexclude_cell`: same `params.cell` shape as `exclude_cell`. Removes that
+  cell from the exclusion set so it is eligible for normal probability search,
+  subject to its probability. It is not automatically added to the priority
+  queue. Guidance: `plan_updated`, or `no_change` if the cell is not currently
+  excluded.
+- `prioritize_area`: same params as `exclude_area`. The search adds every
+  unsearched cell center inside the circle to the priority queue in
+  row-major order. Later area commands append after earlier selections.
+  Guidance: `plan_updated` with the number of cells added, or `no_change` if
+  there were no new searchable cells.
+- `prioritize_cell`: `params.cell` is a `[row, col]` pair of non-negative
+  integer indexes. Adds that unsearched cell to the end of the priority queue.
+  Duplicate, completed, excluded, blocked, active, or out-of-grid cells are not
+  added. Guidance: `plan_updated`, or `no_change` if it could not be added.
+- `unprioritize_cell`: same `params.cell` shape as `prioritize_cell`. Removes
+  that cell from the pending priority queue without changing the active target.
+  Guidance: `plan_updated`, or `no_change` if the cell was not pending.
+- `clear_guidance`: no params. Clears all pending priority cells and exclusions,
+  and empties `/state.active_guidance`. Completed and blocked cells and the
+  current target are preserved. Guidance: `plan_updated`, or `no_change` if
+  there was no guidance to clear.
 - `suggest_direction`: `params.heading`, degrees from 0 up to (not including)
   360. Recorded only; the search does not use directions yet. Guidance: `no_change`.
+
+When the current cell finishes, the search takes the next eligible cell from
+`prioritized_cells` before returning to probability order. Priority cells are
+marked completed through the same full-cell search as other cells. The queue
+is mission-local and starts empty when a new search plan is created. Modifiers
+are available through `POST /command` after the mission starts.
 
 Example request:
 
 ```
 {"type": "transit", "params": {"coords": [10, 5]}}
+```
+
+Exclude, prioritize, and remove one cell from the pending queue with:
+
+```
+{"type": "exclude_cell", "params": {"cell": [2, 3]}}
+{"type": "prioritize_cell", "params": {"cell": [2, 3]}}
+{"type": "unprioritize_cell", "params": {"cell": [2, 3]}}
+{"type": "unexclude_cell", "params": {"cell": [2, 3]}}
+{"type": "clear_guidance", "params": {}}
 ```
 
 Returns:
