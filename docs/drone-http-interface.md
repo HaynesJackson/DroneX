@@ -338,6 +338,11 @@ accepted is added to `/state.active_guidance`.
   (greater than zero). Removes every unsearched probability cell whose center
   is inside the circle from the search plan. Guidance: `plan_updated` with the
   number of cells excluded, or `no_change` if there were none to exclude.
+- `exclude_cell`: `params.cell` is a `[row, col]` pair of non-negative integer
+  indexes. Removes that cell from the search plan and from the pending priority
+  queue. If it is the active target, the search selects another cell on its
+  next step. Completed cells are unchanged. Guidance: `plan_updated`, or
+  `no_change` if the cell is already excluded or completed.
 - `prioritize_area`: same params as `exclude_area`. The search adds every
   unsearched cell center inside the circle to the priority queue in
   row-major order. Later area commands append after earlier selections.
@@ -365,9 +370,10 @@ Example request:
 {"type": "transit", "params": {"coords": [10, 5]}}
 ```
 
-Prioritize and remove one cell from the pending queue with:
+Exclude, prioritize, and remove one cell from the pending queue with:
 
 ```
+{"type": "exclude_cell", "params": {"cell": [2, 3]}}
 {"type": "prioritize_cell", "params": {"cell": [2, 3]}}
 {"type": "unprioritize_cell", "params": {"cell": [2, 3]}}
 ```

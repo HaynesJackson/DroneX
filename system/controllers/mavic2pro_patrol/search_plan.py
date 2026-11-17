@@ -108,12 +108,18 @@ class search_plan:
         return True
 
     def exclude_cell(self, cell):
+        if not self.valid_cell(cell):
+            return False
+        cell = tuple(cell)
+        if cell in self.completed_cells or cell in self.excluded_cells:
+            return False
         self.excluded_cells.add(cell)
         self.blocked_cells.pop(cell, None)
         if cell in self.priority_queue:
             self.priority_queue.remove(cell)
         if self.current_cell == cell:
             self.current_cell = None
+        return True
 
     @property
     def exhausted(self):

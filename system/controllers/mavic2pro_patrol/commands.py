@@ -120,8 +120,8 @@ def handle_reject_detection(drone, params):
 # Modifiers change the search plan without touching current_task.
 # dispatch() adds each processed one to state.active_guidance.
 MODIFIER_COMMANDS = (
-    "exclude_area", "prioritize_area", "prioritize_cell", "unprioritize_cell",
-    "suggest_direction",
+    "exclude_area", "exclude_cell", "prioritize_area", "prioritize_cell",
+    "unprioritize_cell", "suggest_direction",
 )
 
 
@@ -133,15 +133,25 @@ def handle_exclude_area(drone: "Mavic", params):
     newly_excluded = 0
     for row, row_points in enumerate(waypoints):
         for col, (x, y) in enumerate(row_points):
-            cell = (row, col)
             if ((x - location[0]) ** 2 + (y - location[1]) ** 2 <= radius ** 2
-                    and cell not in plan.excluded_cells
-                    and cell not in plan.completed_cells):
-                plan.exclude_cell(cell)
+                    and plan.exclude_cell((row, col))):
                 newly_excluded += 1
     if newly_excluded == 0:
         return NO_CHANGE, f"No unsearched cells around {_fmt_xy(location)}, no change."
     return PLAN_UPDATED, f"Excluded {newly_excluded} cells around {_fmt_xy(location)} from the search."
+
+
+def handle_exclude_cell(drone: "Mavic", params):
+    plan = drone.search_plan
+    if plan is None:
+        return NO_CHANGE, "No search plan yet, nothing to exclude."
+
+    cell = params["cell"]
+    if not plan.valid_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is outside the search grid."
+    if not plan.exclude_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is already excluded or completed."
+    return PLAN_UPDATED, f"Cell {cell} excluded from the search."
 
 
 def handle_prioritize_area(drone: "Mavic", params):
@@ -285,6 +295,7 @@ COMMANDS = {
     "confirm_detection": CommandDefinition(handle_confirm_detection, _validate_no_params),
     "reject_detection": CommandDefinition(handle_reject_detection, _validate_no_params),
     "exclude_area": CommandDefinition(handle_exclude_area, _validate_area_params),
+    "exclude_cell": CommandDefinition(handle_exclude_cell, _validate_cell_params),
     "prioritize_area": CommandDefinition(handle_prioritize_area, _validate_area_params),
     "prioritize_cell": CommandDefinition(handle_prioritize_cell, _validate_cell_params),
     "unprioritize_cell": CommandDefinition(handle_unprioritize_cell, _validate_cell_params),
