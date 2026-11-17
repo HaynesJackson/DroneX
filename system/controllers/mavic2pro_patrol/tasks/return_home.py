@@ -9,13 +9,17 @@ class ReturnHomeTask(Task):
     def __init__(self, home):
         # where the mission started
         self.home = home
+        # becomes True once we are above home, so the drone can land
+        self.arrived = False
 
     def step(self, drone):
         # fly toward home
         yaw, pitch, arrived = drone.steer_toward(self.home)
-
-        # stay at home once we get there
         if arrived:
+            self.arrived = True
+
+        # once home, stay still so the drone can land
+        if self.arrived:
             return 0, 0, False
 
         return yaw, pitch, False

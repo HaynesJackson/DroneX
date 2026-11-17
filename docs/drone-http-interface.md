@@ -25,6 +25,7 @@ Returns current drone state.
   "detection_pending": false,
   "battery_percent": 100,
   "low_battery": false,
+  "end_reason": null,
   "last_command_id": 0,
   "last_guidance": null,
   "active_guidance": []
@@ -43,6 +44,7 @@ added or renamed there, update this document in the same change.
 - `investigating`: doing a time-boxed operator task (`current_task` names which)
 - `confirming`: person detected, waiting for operator confirm/reject
 - `found`: operator confirmed the person
+- `ended`: the drone flew home, landed, and the mission is over. `end_reason` says why: `low battery`, `operator`, `person found`, or `area searched`. The battery stops draining once the mission has ended.
 
 #### Tasks and interrupts
 
@@ -74,8 +76,7 @@ The search plan retains completed, excluded, and blocked cells; it does not
 restart. Cells flown over during an interrupt or obstacle avoidance are not
 automatically marked completed.
 
-`return_home` (low battery) is not an interrupt: it clears `task_stack` and the
-drone does not resume searching.
+`return_home` is not an interrupt: it clears `task_stack` and the drone does not resume searching. It starts when the battery is low, when the operator sends `return_home`, when a person is confirmed, or when the whole search area is done. Once the drone is above home it lands, and `mission_state` becomes `ended`.
 
 `current_task_progress` is the current task's saved progress:
 
@@ -108,9 +109,7 @@ next cell starts. `last_completed_cell` retains the latest completed index.
 `search_complete` means there are no unfinished eligible cells and no blocked
 cells. `completion_reason` distinguishes `all_eligible_cells_completed`,
 `no_eligible_cells`, `all_cells_excluded`, and `blocked_cells`; it is `null`
-while selectable work remains. Exhaustion keeps the search task installed in
-`mission_state: "searching"` and holds position with phase `complete` or
-`incomplete`. It does not represent finding the missing person.
+while selectable work remains. When the search is exhausted (`complete` or `incomplete`), the drone flies home, lands, and the mission ends with `end_reason` = `area searched`. It does not represent finding the missing person.
 
 
 ### GET /map_geometry
@@ -315,7 +314,7 @@ are defined together in `system/controllers/mavic2pro_patrol/commands.py`:
   `params.search_radius` must be greater than zero. Stores the mission in
   `/state.mission`; the drone does not fly it yet. Guidance: `plan_updated`.
 - `confirm_detection`: no params. Accepted only while a detection is pending.
-  Sets `mission_state` to `found` and clears `detection_pending`.
+  Sets `mission_state` to `found` and clears `detection_pending`. The drone then flies home and lands (`end_reason` = `person found`).
   Guidance: `plan_updated`, or `no_change` if the detection was already
   handled by the time the drone runs it.
 - `reject_detection`: no params. Accepted only while a detection is pending.
@@ -323,6 +322,7 @@ are defined together in `system/controllers/mavic2pro_patrol/commands.py`:
   the detector so it doesn't re-alert on the same person right away.
   Guidance: `plan_updated`, or `no_change` if the detection was already
   handled by the time the drone runs it.
+- `return_home`: no params. Stops the search and flies back to where the mission started, then lands and ends the mission with `end_reason` = `operator`. Guidance: `plan_updated`, or `no_change` if the drone is already going home.
 
 **Modifiers** change the search plan without touching `current_task`. Each one
 accepted is added to `/state.active_guidance`.

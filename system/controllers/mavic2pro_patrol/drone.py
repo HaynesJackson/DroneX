@@ -115,6 +115,9 @@ class Mavic(Robot):
         self.battery = Battery()
         # Where the mission started
         self.home = None
+        # Landing and how the mission ended (#75)
+        self.landing = False
+        self.ens_reason = None
 
     def set_position(self, pos):
         """
@@ -180,11 +183,23 @@ class Mavic(Robot):
                 return
 
             print("Going home because of", reason)
+            # remember why, so we can show it when the mission ends (#75)
+            self.end_reason = reason
             self.task_stack = []   # forget the old tasks
             self.current_task = ReturnHomeTask(self.home)
             # The investigate was dropped, so finish_current_task() won't reset this
             if self.state.mission_state == MissionState.INVESTIGATING:
                 self.state.mission_state = MissionState.SEARCHING
+
+    def end_mission(self):
+        """Stop the motors and end the mission (#75)."""
+        for motor in (self.front_left_motor, self.front_right_motor,
+                      self.rear_left_motor, self.rear_right_motor):
+            motor.setVelocity(0)
+        self.landing = False
+        self.state.mission_state = MissionState.ENDED
+        self.state.end_reason = self.end_reason
+        print("Mission ended:", self.end_reason)
 
     def steer_toward(self, target_xy):
         dx = target_xy[0] - self.current_pose[0]
@@ -248,6 +263,9 @@ class Mavic(Robot):
                 # Calculate ground elevation, then set to 5 meters above
                 # Include the sensor's 0.1 meter mounting offset
                 self.target_altitude = altitude - (distance + 0.1) * tilt_correction + 10
+                # when landing, aim for the ground instead of 10 m above it (#75)
+                if self.landing:
+                    self.target_altitude = altitude - (distance + 0.1) * tilt_correction
             # Wait for the first valid target before running flight calculations
             if self.target_altitude is None:
                 continue
@@ -274,7 +292,7 @@ class Mavic(Robot):
             # Consume pending_command from FLASK
             with self.mission_start.lock:
                 self.mission_start.consume(self)
-                active = self.state.mission_state.value not in ('idle', 'ready')
+                active = self.state.mission_state.value not in ('idle', 'ready', 'ended')
                 if self.pending_command is not None:
                     cmd = self.pending_command
                     self.pending_command = None
@@ -302,6 +320,19 @@ class Mavic(Robot):
             # go home when battery is low
             if self.battery.is_low():
                 self.return_home("low battery")
+            # whole area searched and nobody found: go home (#75)
+            if (self.current_task.name == "probability_search"
+                    and (self.current_task.plan.search_complete
+                         or self.current_task.plan.exhausted)):
+                self.return_home("area searched")
+             # once we are above home, start landing (#75)
+            if self.current_task.name == "return_home" and self.current_task.arrived:
+                self.landing = True
+
+            # almost on the ground: stop and end the mission (#75)
+            if self.landing and distance < 0.5:
+                self.end_mission()
+                continue
 
 
             # Move to target
