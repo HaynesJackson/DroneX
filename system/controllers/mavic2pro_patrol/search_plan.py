@@ -68,6 +68,24 @@ class search_plan:
         self.priority_queue.remove(cell)
         return True
 
+    def unexclude_cell(self, cell):
+        """Restore an excluded, uncompleted cell to normal search eligibility."""
+        if not self.valid_cell(cell):
+            return False
+        cell = tuple(cell)
+        if cell not in self.excluded_cells:
+            return False
+        self.excluded_cells.remove(cell)
+        return True
+
+    def clear_guidance(self):
+        """Clear pending operator priorities and exclusions, preserving progress."""
+        excluded_count = len(self.excluded_cells)
+        priority_count = len(self.priority_queue)
+        self.excluded_cells.clear()
+        self.priority_queue.clear()
+        return excluded_count, priority_count
+
     def get_next_cell(self):
         # Keeps the current target until completed or excluded
         if (self.current_cell is not None

@@ -121,7 +121,7 @@ def handle_reject_detection(drone, params):
 # dispatch() adds each processed one to state.active_guidance.
 MODIFIER_COMMANDS = (
     "exclude_area", "exclude_cell", "prioritize_area", "prioritize_cell",
-    "unprioritize_cell", "suggest_direction",
+    "unprioritize_cell", "unexclude_cell", "suggest_direction",
 )
 
 
@@ -152,6 +152,32 @@ def handle_exclude_cell(drone: "Mavic", params):
     if not plan.exclude_cell(cell):
         return NO_CHANGE, f"Cell {cell} is already excluded or completed."
     return PLAN_UPDATED, f"Cell {cell} excluded from the search."
+
+
+def handle_unexclude_cell(drone: "Mavic", params):
+    plan = drone.search_plan
+    if plan is None:
+        return NO_CHANGE, "No search plan yet, nothing to restore."
+
+    cell = params["cell"]
+    if not plan.valid_cell(cell) or not plan.unexclude_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is not currently excluded."
+    return PLAN_UPDATED, f"Cell {cell} restored to the search."
+
+
+def handle_clear_guidance(drone: "Mavic", params):
+    plan = getattr(drone, "search_plan", None)
+    excluded_count = priority_count = 0
+    if plan is not None:
+        excluded_count, priority_count = plan.clear_guidance()
+
+    had_guidance = bool(drone.state.active_guidance)
+    drone.state.active_guidance = []
+    if not had_guidance and not excluded_count and not priority_count:
+        return NO_CHANGE, "No active guidance to clear."
+    return PLAN_UPDATED, (
+        f"Cleared {excluded_count} exclusions and {priority_count} pending priorities."
+    )
 
 
 def handle_prioritize_area(drone: "Mavic", params):
@@ -255,6 +281,11 @@ def _validate_cell_params(params):
     return None
 
 
+def _validate_no_params(params):
+    # These command handlers need no command-specific fields.
+    return None
+
+
 def _validate_direction_params(params):
     heading = params.get("heading")
     if not _is_number(heading) or not 0 <= heading < 360:
@@ -277,11 +308,6 @@ def _validate_mission_config_params(params):
     return None
 
 
-def _validate_no_params(params):
-    # These command handlers need no command-specific fields.
-    return None
-
-
 @dataclass(frozen=True)
 class CommandDefinition:
     handler: Callable
@@ -296,6 +322,8 @@ COMMANDS = {
     "reject_detection": CommandDefinition(handle_reject_detection, _validate_no_params),
     "exclude_area": CommandDefinition(handle_exclude_area, _validate_area_params),
     "exclude_cell": CommandDefinition(handle_exclude_cell, _validate_cell_params),
+    "unexclude_cell": CommandDefinition(handle_unexclude_cell, _validate_cell_params),
+    "clear_guidance": CommandDefinition(handle_clear_guidance, _validate_no_params),
     "prioritize_area": CommandDefinition(handle_prioritize_area, _validate_area_params),
     "prioritize_cell": CommandDefinition(handle_prioritize_cell, _validate_cell_params),
     "unprioritize_cell": CommandDefinition(handle_unprioritize_cell, _validate_cell_params),

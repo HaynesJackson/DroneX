@@ -88,8 +88,10 @@ drone does not resume searching.
 | `investigate` | `phase` (`transit` or `search`), `center`, `waypoint`, `waypoint_count`, `time_left` (seconds) |
 | `return_home` | `home` `[x, y]` |
 
-`active_guidance` lists every modifier accepted for the current mission, oldest
-first, as `{"command_id", "type", "params"}`. See modifiers under `POST /command`.
+`active_guidance` lists accepted guidance modifiers since the mission started or
+the most recent `clear_guidance`, oldest first, as
+`{"command_id", "type", "params"}`. A `clear_guidance` command empties the list
+and is not added to it. See modifiers under `POST /command`.
 `prioritized_cells` lists pending priority cells as `[row, col]` pairs in the
 order they will be searched. A cell is removed from this list when selected as
 the current target. `search_target_cell` reports that active probability-search
@@ -343,6 +345,11 @@ accepted is added to `/state.active_guidance`.
   queue. If it is the active target, the search selects another cell on its
   next step. Completed cells are unchanged. Guidance: `plan_updated`, or
   `no_change` if the cell is already excluded or completed.
+- `unexclude_cell`: same `params.cell` shape as `exclude_cell`. Removes that
+  cell from the exclusion set so it is eligible for normal probability search,
+  subject to its probability. It is not automatically added to the priority
+  queue. Guidance: `plan_updated`, or `no_change` if the cell is not currently
+  excluded.
 - `prioritize_area`: same params as `exclude_area`. The search adds every
   unsearched cell center inside the circle to the priority queue in
   row-major order. Later area commands append after earlier selections.
@@ -355,6 +362,10 @@ accepted is added to `/state.active_guidance`.
 - `unprioritize_cell`: same `params.cell` shape as `prioritize_cell`. Removes
   that cell from the pending priority queue without changing the active target.
   Guidance: `plan_updated`, or `no_change` if the cell was not pending.
+- `clear_guidance`: no params. Clears all pending priority cells and exclusions,
+  and empties `/state.active_guidance`. Completed and blocked cells and the
+  current target are preserved. Guidance: `plan_updated`, or `no_change` if
+  there was no guidance to clear.
 - `suggest_direction`: `params.heading`, degrees from 0 up to (not including)
   360. Recorded only; the search does not use directions yet. Guidance: `no_change`.
 
@@ -376,6 +387,8 @@ Exclude, prioritize, and remove one cell from the pending queue with:
 {"type": "exclude_cell", "params": {"cell": [2, 3]}}
 {"type": "prioritize_cell", "params": {"cell": [2, 3]}}
 {"type": "unprioritize_cell", "params": {"cell": [2, 3]}}
+{"type": "unexclude_cell", "params": {"cell": [2, 3]}}
+{"type": "clear_guidance", "params": {}}
 ```
 
 Returns:
