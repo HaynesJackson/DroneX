@@ -27,7 +27,9 @@ Returns current drone state.
   "low_battery": false,
   "last_command_id": 0,
   "last_guidance": null,
-  "active_guidance": []
+  "active_guidance": [],
+  "prioritized_cells": [],
+  "search_target_cell": null
 }
 ```
 
@@ -88,6 +90,11 @@ drone does not resume searching.
 
 `active_guidance` lists every modifier accepted for the current mission, oldest
 first, as `{"command_id", "type", "params"}`. See modifiers under `POST /command`.
+`prioritized_cells` lists pending priority cells as `[row, col]` pairs in the
+order they will be searched. A cell is removed from this list when selected as
+the current target. `search_target_cell` reports that active probability-search
+cell, including while an interrupt task is running; it is `null` before the
+search selects a cell.
 
 Probability search travels to a cell's center, follows a square spiral, records
 that cell once, and continues to the next eligible cell in probability order.
@@ -331,15 +338,38 @@ accepted is added to `/state.active_guidance`.
   (greater than zero). Removes every unsearched probability cell whose center
   is inside the circle from the search plan. Guidance: `plan_updated` with the
   number of cells excluded, or `no_change` if there were none to exclude.
-- `prioritize_area`: same params as `exclude_area`. Recorded only; the search
-  does not use priorities yet. Guidance: `no_change`.
+- `prioritize_area`: same params as `exclude_area`. The search adds every
+  unsearched cell center inside the circle to the priority queue in
+  row-major order. Later area commands append after earlier selections.
+  Guidance: `plan_updated` with the number of cells added, or `no_change` if
+  there were no new searchable cells.
+- `prioritize_cell`: `params.cell` is a `[row, col]` pair of non-negative
+  integer indexes. Adds that unsearched cell to the end of the priority queue.
+  Duplicate, completed, excluded, blocked, active, or out-of-grid cells are not
+  added. Guidance: `plan_updated`, or `no_change` if it could not be added.
+- `unprioritize_cell`: same `params.cell` shape as `prioritize_cell`. Removes
+  that cell from the pending priority queue without changing the active target.
+  Guidance: `plan_updated`, or `no_change` if the cell was not pending.
 - `suggest_direction`: `params.heading`, degrees from 0 up to (not including)
   360. Recorded only; the search does not use directions yet. Guidance: `no_change`.
+
+When the current cell finishes, the search takes the next eligible cell from
+`prioritized_cells` before returning to probability order. Priority cells are
+marked completed through the same full-cell search as other cells. The queue
+is mission-local and starts empty when a new search plan is created. Modifiers
+are available through `POST /command` after the mission starts.
 
 Example request:
 
 ```
 {"type": "transit", "params": {"coords": [10, 5]}}
+```
+
+Prioritize and remove one cell from the pending queue with:
+
+```
+{"type": "prioritize_cell", "params": {"cell": [2, 3]}}
+{"type": "unprioritize_cell", "params": {"cell": [2, 3]}}
 ```
 
 Returns:

@@ -69,7 +69,15 @@ def handle_ui():
 @app.route("/state", methods=["GET"])
 def get_state():
     """Return the current drone state as JSON."""
-    return jsonify(get_robot().state.to_dict())
+    robot = get_robot()
+    state = robot.state.to_dict()
+    plan = getattr(robot, "search_plan", None)
+    # Keep the pending queue visible even while another task (such as an
+    # investigation interrupt) is running instead of probability search.
+    state["prioritized_cells"] = plan.prioritized_cells if plan is not None else []
+    current_cell = plan.current_cell if plan is not None else None
+    state["search_target_cell"] = list(current_cell) if current_cell is not None else None
+    return jsonify(state)
 
 
 @app.route("/map_geometry", methods=["GET"])

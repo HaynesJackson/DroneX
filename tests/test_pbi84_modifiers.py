@@ -55,8 +55,8 @@ class Modifiers(unittest.TestCase):
         self.dispatch("exclude_area", {"location": [0, 0], "radius": 10}, 2)
         self.assertEqual(self.r.state.last_guidance["outcome"], commands.NO_CHANGE)
 
-    def test_recorded_only_modifiers_report_no_change(self):
-        self.dispatch("prioritize_area", {"location": [0, 0], "radius": 5})
+    def test_direction_modifier_is_still_recorded_only(self):
+        self.dispatch("suggest_direction", {"heading": 90})
         self.assertEqual(self.r.state.last_guidance["outcome"], commands.NO_CHANGE)
         self.assertEqual(self.r.search_plan.excluded_cells, set())
 

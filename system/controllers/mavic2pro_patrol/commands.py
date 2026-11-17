@@ -119,7 +119,10 @@ def handle_reject_detection(drone, params):
 
 # Modifiers change the search plan without touching current_task.
 # dispatch() adds each processed one to state.active_guidance.
-MODIFIER_COMMANDS = ("exclude_area", "prioritize_area", "suggest_direction")
+MODIFIER_COMMANDS = (
+    "exclude_area", "prioritize_area", "prioritize_cell", "unprioritize_cell",
+    "suggest_direction",
+)
 
 
 def handle_exclude_area(drone: "Mavic", params):
@@ -142,8 +145,47 @@ def handle_exclude_area(drone: "Mavic", params):
 
 
 def handle_prioritize_area(drone: "Mavic", params):
-    return NO_CHANGE, (f"Priority for {_fmt_xy(params['location'])} recorded. "
-                       "The search does not use priorities yet.")
+    plan, waypoints = drone.search_plan, drone.cell_waypoints
+    if plan is None or waypoints is None:
+        return NO_CHANGE, "No search plan yet, nothing to prioritize."
+
+    location, radius = params["location"], params["radius"]
+    added = 0
+    # Area selections enqueue matching cells in row-major order. Separate
+    # area commands still retain the order in which the operator sent them.
+    for row, row_points in enumerate(waypoints):
+        for col, (x, y) in enumerate(row_points):
+            if ((x - location[0]) ** 2 + (y - location[1]) ** 2 <= radius ** 2
+                    and plan.prioritize_cell((row, col))):
+                added += 1
+
+    if added == 0:
+        return NO_CHANGE, f"No new unsearched cells around {_fmt_xy(location)} to prioritize."
+    return PLAN_UPDATED, (f"Added {added} cells around {_fmt_xy(location)} to the priority queue.")
+
+
+def handle_prioritize_cell(drone: "Mavic", params):
+    plan = drone.search_plan
+    if plan is None:
+        return NO_CHANGE, "No search plan yet, nothing to prioritize."
+
+    cell = params["cell"]
+    if not plan.valid_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is outside the search grid."
+    if not plan.prioritize_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is already active, queued, or not searchable."
+    return PLAN_UPDATED, f"Cell {cell} added to the priority queue."
+
+
+def handle_unprioritize_cell(drone: "Mavic", params):
+    plan = drone.search_plan
+    if plan is None:
+        return NO_CHANGE, "No search plan yet, nothing to remove from the priority queue."
+
+    cell = params["cell"]
+    if not plan.valid_cell(cell) or not plan.unprioritize_cell(cell):
+        return NO_CHANGE, f"Cell {cell} is not in the pending priority queue."
+    return PLAN_UPDATED, f"Cell {cell} removed from the priority queue."
 
 
 def handle_suggest_direction(drone: "Mavic", params):
@@ -194,6 +236,15 @@ def _validate_area_params(params):
     return None
 
 
+def _validate_cell_params(params):
+    cell = params.get("cell")
+    if (not isinstance(cell, (list, tuple)) or len(cell) != 2
+            or any(not isinstance(index, int) or isinstance(index, bool) or index < 0
+                   for index in cell)):
+        return "params.cell must be an array of two non-negative integer indexes [row, col]"
+    return None
+
+
 def _validate_direction_params(params):
     heading = params.get("heading")
     if not _is_number(heading) or not 0 <= heading < 360:
@@ -235,6 +286,8 @@ COMMANDS = {
     "reject_detection": CommandDefinition(handle_reject_detection, _validate_no_params),
     "exclude_area": CommandDefinition(handle_exclude_area, _validate_area_params),
     "prioritize_area": CommandDefinition(handle_prioritize_area, _validate_area_params),
+    "prioritize_cell": CommandDefinition(handle_prioritize_cell, _validate_cell_params),
+    "unprioritize_cell": CommandDefinition(handle_unprioritize_cell, _validate_cell_params),
     "suggest_direction": CommandDefinition(handle_suggest_direction, _validate_direction_params),
 }
 
