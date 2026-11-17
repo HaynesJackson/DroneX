@@ -318,6 +318,11 @@ class Mavic(Robot):
             # go home when battery is low
             if self.battery.is_low():
                 self.return_home("low battery")
+            # whole area searched and nobody found: go home (#75)
+            if (self.current_task.name == "probability_search"
+                    and (self.current_task.plan.search_complete
+                         or self.current_task.plan.exhausted)):
+                self.return_home("area searched")
              # once we are above home, start landing (#75)
             if self.current_task.name == "return_home" and self.current_task.arrived:
                 self.landing = True
