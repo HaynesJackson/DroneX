@@ -19,7 +19,7 @@ class PersonDetector:
     MAX_STREAM_FPS = 30     # maximum allowed frames per second for the stream
     DEFAULT_STREAM_FPS = 5  # default frames per second for the stream
     DEFAULT_STREAM_ENABLED = True  # default stream enabled state
-    THRESHOLD = 0.5         # minimum confidence to count as a person
+    THRESHOLD = 0.8         # minimum confidence to count as a person
     JPEG_QUALITY = 70       # quality of the JPEG encoding for the stream
 
     def __init__(self, camera, state):

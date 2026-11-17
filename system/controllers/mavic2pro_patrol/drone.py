@@ -93,7 +93,9 @@ class Mavic(Robot):
             motor.setPosition(float('inf'))
             motor.setVelocity(0)
 
-        self.current_pose = 6 * [0]  # X, Y, Z, yaw, pitch, roll
+        self.current_pose = 6 * [0]  # X, Y, Z, roll, pitch, yaw
+        self.horizontal_velocity = [0.0, 0.0]
+        self._pose_time = None
         self.target_altitude = None
 
         # Task stack: current_task runs every tick; push_task() pauses it
@@ -121,8 +123,17 @@ class Mavic(Robot):
         """
         Set the new absolute position of the robot
         Parameters:
-            pos (list): [X,Y,Z,yaw,pitch,roll] current absolute position and angles
+            pos (list): [X,Y,Z,roll,pitch,yaw] current absolute position and angles
         """
+        now = self.getTime()
+        previous_time = getattr(self, '_pose_time', None)
+        if previous_time is not None and now > previous_time:
+            elapsed = now - previous_time
+            previous_velocity = getattr(self, 'horizontal_velocity', [0.0, 0.0])
+            self.horizontal_velocity = [
+                0.8 * previous_velocity[axis] + 0.2 * (pos[axis] - self.current_pose[axis]) / elapsed
+                for axis in (0, 1)]
+        self._pose_time = now
         self.current_pose = pos
 
     def read_position(self):
@@ -156,6 +167,8 @@ class Mavic(Robot):
         if self.task_stack:
             finished = self.current_task
             self.current_task = self.task_stack.pop()   # resume
+            if hasattr(self.current_task, 'resume'):
+                self.current_task.resume()
             print(f"{finished.name} done, resuming", self.current_task.name)
             # Investigate is over: go back to SEARCHING, but never overwrite
             # CONFIRMING or FOUND if a detection happened meanwhile.
@@ -200,6 +213,23 @@ class Mavic(Robot):
 
         yaw = self.MAX_YAW_DISTURBANCE * angle_left / (2 * np.pi)
         pitch = clamp(np.log10(max(abs(angle_left), 1e-6)), self.MAX_PITCH_DISTURBANCE, 0.1)
+        return yaw, pitch, arrived
+
+    def steer_search_toward(self, target_xy):
+        """Slow down near short sweep waypoints and brake before turning."""
+        dx = target_xy[0] - self.current_pose[0]
+        dy = target_xy[1] - self.current_pose[1]
+        distance = np.hypot(dx, dy)
+        heading = self.current_pose[5]
+        angle = (np.arctan2(dy, dx) - heading + np.pi) % (2 * np.pi) - np.pi
+        velocity = getattr(self, 'horizontal_velocity', [0.0, 0.0])
+        forward_speed = velocity[0] * np.cos(heading) + velocity[1] * np.sin(heading)
+        arrived = distance < self.target_precision and np.hypot(*velocity) < 0.25
+        yaw = clamp(1.2 * angle, -self.MAX_YAW_DISTURBANCE, self.MAX_YAW_DISTURBANCE)
+        forward = distance * max(0.0, np.cos(angle)) if abs(angle) < np.pi / 3 else 0.0
+        pitch = clamp(-0.6 * forward + 1.5 * forward_speed, -0.5, 0.5)
+        if distance < self.target_precision:
+            yaw = 0.0
         return yaw, pitch, arrived
 
     def run(self):

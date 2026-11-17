@@ -1,5 +1,7 @@
 """Lidar-based obstacle check and turn-away steering."""
 
+import math
+
 
 class ObstacleAvoider:
     OBSTACLE_THRESHOLD = 1.0   # meters; closer than this counts as blocked
@@ -14,8 +16,11 @@ class ObstacleAvoider:
         """Check the lidar scan for something ahead. Returns True if blocked."""
         # Look at the middle quarter of the scan.
         middle = len(ranges) // 2
-        band_width = len(ranges) // 8
-        self.forward_band = ranges[middle - band_width : middle + band_width]
+        band_width = max(1, len(ranges) // 8)
+        # Missing/invalid returns cannot establish a clear forward corridor.
+        self.forward_band = [
+            value if not math.isnan(value) and value >= 0 else 0.0
+            for value in ranges[max(0, middle - band_width):middle + band_width]] or [0.0]
 
         closest_ahead = min(self.forward_band)
         self.obstacle_detected = closest_ahead < self.OBSTACLE_THRESHOLD
@@ -36,4 +41,6 @@ class ObstacleAvoider:
             else:
                 self.avoid_direction = -1   # right
 
-        return self.AVOID_YAW * self.avoid_direction, 0.0
+        # Stop forward acceleration without cancelling the search controller's
+        # positive pitch command that brakes existing forward motion.
+        return self.AVOID_YAW * self.avoid_direction, max(0.0, pitch_disturbance)

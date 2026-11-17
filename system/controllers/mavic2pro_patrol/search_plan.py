@@ -1,4 +1,4 @@
-def select_next_cell(probabilities, completed_cells, excluded_cells):
+def select_next_cell(probabilities, completed_cells, excluded_cells, blocked_cells=None):
     # Selects the next best cell to search based on the probability map
     best_cell = None
     best_probability = 0.0
@@ -6,7 +6,8 @@ def select_next_cell(probabilities, completed_cells, excluded_cells):
     for row, prob_row in enumerate(probabilities):
         for col, prob in enumerate(prob_row):
             cell = (row, col)
-            if cell in completed_cells or cell in excluded_cells:
+            if (cell in completed_cells or cell in excluded_cells
+                    or blocked_cells is not None and cell in blocked_cells):
                 continue
             if prob > best_probability:
                 best_probability = prob
@@ -21,23 +22,61 @@ class search_plan:
         self.current_cell = None
         self.completed_cells = set()
         self.excluded_cells = set()
+        # Failed cells remain incomplete, rather than being called searched.
+        self.blocked_cells = {}
 
     def get_next_cell(self):
         # Keeps the current target until completed or excluded
         if (self.current_cell is not None
             and self.current_cell not in self.completed_cells
-            and self.current_cell not in self.excluded_cells):
+            and self.current_cell not in self.excluded_cells
+            and self.current_cell not in self.blocked_cells):
             return self.current_cell
-        self.current_cell = select_next_cell(self.probabilities, self.completed_cells, self.excluded_cells)
+        self.current_cell = select_next_cell(
+            self.probabilities, self.completed_cells, self.excluded_cells, self.blocked_cells)
         return self.current_cell
 
     def complete_current_cell(self):
-        if (self.current_cell is not None
-            and self.current_cell not in self.excluded_cells):
-            self.completed_cells.add(self.current_cell)
+        cell = self.current_cell
         self.current_cell = None
+        if cell is None or cell in self.excluded_cells or cell in self.blocked_cells:
+            return False
+        self.completed_cells.add(cell)
+        return True
+
+    def block_current_cell(self, reason):
+        cell = self.current_cell
+        self.current_cell = None
+        if cell is None or cell in self.excluded_cells or cell in self.completed_cells:
+            return False
+        self.blocked_cells[cell] = str(reason)
+        return True
 
     def exclude_cell(self, cell):
         self.excluded_cells.add(cell)
+        self.blocked_cells.pop(cell, None)
         if self.current_cell == cell:
             self.current_cell = None
+
+    @property
+    def exhausted(self):
+        return select_next_cell(self.probabilities, self.completed_cells,
+                                self.excluded_cells, self.blocked_cells) is None
+
+    @property
+    def search_complete(self):
+        return self.exhausted and not self.blocked_cells
+
+    @property
+    def completion_reason(self):
+        if not self.exhausted:
+            return None
+        if self.blocked_cells:
+            return "blocked_cells"
+        positive_cells = {(r, c) for r, row in enumerate(self.probabilities)
+                          for c, probability in enumerate(row) if probability > 0}
+        if not positive_cells:
+            return "no_eligible_cells"
+        if positive_cells <= self.excluded_cells:
+            return "all_cells_excluded"
+        return "all_eligible_cells_completed"
