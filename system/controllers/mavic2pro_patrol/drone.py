@@ -14,6 +14,7 @@ import numpy as np
 from util import clamp
 from coverage_grid import CoverageGrid
 from battery import Battery
+from mission_log import MissionLog
 from map_coordinates import get_map_coordinates
 from pyproj.exceptions import ProjError
 
@@ -120,6 +121,8 @@ class Mavic(Robot):
         # Landing and how the mission ended (#75)
         self.landing = False
         self.ens_reason = None
+        # Mission log for the results page (#103)
+        self.mission_log = MissionLog()
 
     def set_position(self, pos):
         """
@@ -187,6 +190,8 @@ class Mavic(Robot):
             print("Going home because of", reason)
             # remember why, so we can show it when the mission ends (#75)
             self.end_reason = reason
+            # save it for the results page (#103)
+            self.mission_log.add_event(self.getTime(), "going home: " + reason)
             self.task_stack = []   # forget the old tasks
             self.current_task = ReturnHomeTask(self.home)
             # The investigate was dropped, so finish_current_task() won't reset this
@@ -202,6 +207,8 @@ class Mavic(Robot):
         self.state.mission_state = MissionState.ENDED
         self.state.end_reason = self.end_reason
         print("Mission ended:", self.end_reason)
+         # save it for the results page (#103)
+        self.mission_log.add_event(self.getTime(), "mission ended: " + self.end_reason)
 
     def steer_toward(self, target_xy):
         dx = target_xy[0] - self.current_pose[0]
@@ -323,6 +330,10 @@ class Mavic(Robot):
             # remember where the mission started
             if self.home is None:
                 self.home = [x_pos, y_pos]
+                self.mission_log.add_event(self.getTime(), "mission started")
+
+            # save the drone's path for the results page (#103)
+            self.mission_log.add_point(x_pos, y_pos, self.getTime())
 
             # Use up battery while the mission is running (#96)
             # Webots gives the step time in milliseconds, so change it to minutes
