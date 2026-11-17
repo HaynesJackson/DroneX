@@ -290,6 +290,45 @@ When a mission is accepted, the coverage grid is rebuilt to cover this area.
 
 Code: `search_area.py`
 
+### GET /results
+
+Shows what happened during the mission, for the results page after the
+mission ends. The drone saves its position every 2 seconds and records
+important events.
+
+Before a mission starts:
+
+```
+{"status": "no mission yet"}
+```
+
+After the mission has started:
+
+```
+{
+  "end_reason": "operator",
+  "person_found": false,
+  "coverage_percent": 0.5,
+  "path": [[-0.0, 2.5], [-0.2, 2.5], ...],
+  "events": [
+    {"time": 52, "event": "mission started"},
+    {"time": 66, "event": "going home: operator"},
+    {"time": 106, "event": "mission ended: operator"}
+  ]
+}
+```
+
+- `end_reason`: why the mission ended (`null` while it is still running).
+  See `ended` under `mission_state`.
+- `person_found`: true if the mission ended because the person was found
+- `coverage_percent`: how much of the search area was searched (0 to 100)
+- `path`: the [x, y] points the drone flew through
+- `events`: important moments, with the simulation time in seconds
+
+A new mission starts a new log.
+
+Code: `mission_log.py`
+
 
 ### POST /command
 
