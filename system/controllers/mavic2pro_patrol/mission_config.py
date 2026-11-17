@@ -5,6 +5,7 @@ import copy
 import math
 from typing import Any, TypedDict
 from probability_map import load_grid, GRID_PATH
+from drone_characteristics import DEFAULT_SPEED, MIN_SPEED, MAX_SPEED, DEFAULT_FOV, MIN_FOV, MAX_FOV
 
 class ValidationError(TypedDict):
     field: str
@@ -46,6 +47,8 @@ DEFAULTS = {
         "start_position": LAUNCH_PAD,
         "max_flight_minutes": 30.0, # Operator configuration (Stakeholder doc)
         "detection_range": 20.0,  # TODO: real default
+        "speed_mps": DEFAULT_SPEED,
+        "camera_fov_degrees": DEFAULT_FOV,
     },
 }
 
@@ -172,6 +175,13 @@ def validate(mission: Mission) -> list[ValidationError]:
         value = drone[name]
         if not is_number(value) or value <= 0:
             add_error(f"drone.{name}", "must be a number greater than 0")
+
+    for name, minimum, maximum, units in (
+            ("speed_mps", MIN_SPEED, MAX_SPEED, "m/s"),
+            ("camera_fov_degrees", MIN_FOV, MAX_FOV, "degrees")):
+        value = drone[name]
+        if not is_number(value) or not minimum <= value <= maximum:
+            add_error(f"drone.{name}", f"must be a finite number from {minimum:g} to {maximum:g} {units}")
 
     return errors
 

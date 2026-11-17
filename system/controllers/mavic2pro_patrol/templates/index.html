@@ -10,86 +10,24 @@
 
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="{{ url_for('static', filename='pbi67-start.js') }}"></script>
+    <script src="{{ url_for('static', filename='scenarios.js') }}"></script>
+    <script src="{{ url_for('static', filename='grid-overlay.js') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}" />
     <title>DroneX Control Interface</title>
 </head>
 
 <body class="h-screen flex flex-col">
 
-<div class="flex-1 flex flex-col min-h-0" x-data="missionApp">
-    <section class="p-2 border-b flex gap-3 items-center" aria-live="polite">
-        <button type="button" data-testid="pbi67-start"
-            @click="window.DroneXStart.start($data)"
-            x-effect="window.DroneXStart.observe(missionState)"
-            :disabled="missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending"
-            class="px-3 py-2 bg-green-700 text-white rounded disabled:opacity-50">Start Mission</button>
-        <button type="button"
-            @click="window.DroneXStart.check($data)"
-            class="px-3 py-2 border rounded">Check mission status</button>
-        <span data-testid="pbi67-message"
-            x-text="$store.pbi67Start.message"></span>
-    </section>
-
-        <!-- Top nav bar -->
-        <div class="h-16 shrink-0 bg-red-500 p-0 m-0 flex gap-16 items-center">
-            <div class="p-4">
-                <label for="missionId" class="text-white font-semibold">Mission ID</label>
-                <input type="text" id="missionId" placeholder="43-YOSEMITE" class="ml-2 px-2 py-1 rounded">
-            </div>
-            <!-- Mission State Indicators -->
-            <div class="flex gap-2">
-                <template x-for="state in ['idle', 'ready', 'searching', 'investigating', 'confirming', 'found']" :key="state">
-                    <p :class="missionState === state
-                        ? 'bg-white text-red-500 font-bold border-2 border-white'
-                        : 'bg-red-400 text-white border-2 border-red-400'"
-                       class="px-3 py-1 rounded capitalize text-sm"
-                       x-text="state"></p>
-                </template>
-            </div>
-
-        <!-- Existing Drone Controls (kept in the original header location) -->
-        <div x-data="{
-            droneURL: 'http://127.0.0.1:5000',
-            x: '',
-            y: '',
-            message: '',
-            error: false,
-
-            async searchArea() {
-                const x = Number(this.x);
-                const y = Number(this.y);
-                if (this.x === '' || this.y === '' || !Number.isFinite(x) || !Number.isFinite(y)) {
-                    this.error = true;
-                    this.message = 'Enter numeric X and Y coordinates.';
-                    return;
-                }
-                try {
-                    const resp = await fetch(this.droneURL + '/command', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ type: 'transit', params: { coords: [x, y] } })
-                    });
-                    const result = await resp.json().catch(() => ({}));
-                    if (!resp.ok) {
-                        this.error = true;
-                        this.message = 'Rejected: ' + (result.error || `HTTP ${resp.status}`);
-                        return;
-                    }
-                    this.error = false;
-                    this.message = `Sent drone to (${x}, ${y}). Command ID: ${result.command_id}.`;
-                } catch (e) {
-                    this.error = true;
-                    this.message = 'Could not contact drone controller.';
-                }
-            }
-        }">
-        </div>
-
-        <!-- Clock from main -->
-        <div class="ml-auto p-4 mr-16 text-white font-mono" x-text="time"></div>
-        </div>
+<div class="flex-1 flex flex-col min-h-0" x-data="missionApp" @dronex-grid-select.window="selectGridCell($event.detail)" @dronex-grid-active.window="activeCell = $event.detail.cell">
+        <!-- Compact mission status header -->
+        <header class="dx-header">
+            <h1>DroneX <span style="font-weight:400;color:#b9c8d8">/ Mission Control</span></h1>
+            <span class="dx-state" x-text="missionState"></span>
+            <span class="ml-auto text-xs font-mono text-gray-300" x-text="time"></span>
+        </header>
 
         <!-- PBI #61: Connection and telemetry freshness -->
-        <div class="bg-gray-900 text-white px-4 py-2 flex flex-wrap items-center gap-3 text-sm"
+        <div class="dx-connection"
              role="status" aria-live="polite">
             <span class="w-3 h-3 rounded-full shrink-0"
                   :class="{
@@ -110,21 +48,99 @@
             </span>
         </div>
 
-        <div class="w-screen flex-1 min-h-0 flex flex-row">
+        <div class="dx-workspace w-full flex-1 min-h-0 flex flex-row">
             <!-- Left panel - Mission Configuration / Search Areas -->
-            <div class="h-full w-1/5 bg-gray-100 overflow-y-auto p-4">
+            <div class="dx-left h-full">
+                <section class="dx-panel dx-cell-panel" aria-label="Selected grid cell" x-ref="investigationPanel">
+                    <div class="dx-panel-heading">
+                        <h2 class="dx-panel-title">Cell investigation</h2>
+                        <span class="dx-panel-kicker" x-show="missionState === 'searching'">Mission active</span>
+                    </div>
+                    <template x-if="!selectedCell">
+                        <p class="dx-meta">Choose a cell on the map, or enter coordinates manually below.</p>
+                    </template>
+                    <template x-if="selectedCell">
+                        <div class="dx-cell-summary">
+                            <div class="dx-cell-heading">
+                                <strong x-text="'Cell ' + selectedCell.id"></strong>
+                                <span class="dx-cell-state"
+                                      :class="activeCell && activeCell.row === selectedCell.row && activeCell.col === selectedCell.col ? 'dx-cell-state-active' : ''"
+                                      x-text="activeCell && activeCell.row === selectedCell.row && activeCell.col === selectedCell.col ? 'Investigating' : 'Selected'"></span>
+                            </div>
+                            <p class="dx-meta">10 × 10 m probability-grid cell</p>
+                            <p class="dx-coordinate"
+                               x-text="'Center: X ' + Number(selectedCell.center_local[0]).toFixed(1) + ' m · Y ' + Number(selectedCell.center_local[1]).toFixed(1) + ' m'"></p>
+                        </div>
+                    </template>
+                    <div class="dx-cell-actions">
+                        <button type="button" class="dx-secondary-action"
+                            @click="openInvestigationEditor(selectedCell)"
+                            x-text="selectedCell ? 'Use selected cell' : 'Enter investigation location'"></button>
+                        <button type="button" class="dx-link-button"
+                            x-show="investigationEditorOpen" @click="investigationEditorOpen = false">Collapse fields</button>
+                    </div>
+
+                    <!-- A single shared Investigate form. Grid selection preloads its coordinates. -->
+                    <form x-cloak x-show="investigationEditorOpen" @submit.prevent="investigateArea()"
+                          class="dx-investigate-form" aria-label="Investigate location">
+                        <div class="dx-investigate-intro">
+                            <h3>Investigate location</h3>
+                            <p class="dx-meta">Review coordinates, radius, and duration before sending. Selecting a cell never sends a command automatically.</p>
+                        </div>
+                        <fieldset class="dx-investigate-fields">
+                            <div class="dx-form-grid">
+                                <div>
+                                    <label for="investigateX">Location X (m)</label>
+                                    <input id="investigateX" type="number" step="any" x-model="investigate.x" required>
+                                </div>
+                                <div>
+                                    <label for="investigateY">Location Y (m)</label>
+                                    <input id="investigateY" type="number" step="any" x-model="investigate.y" required>
+                                </div>
+                                <div>
+                                    <label for="investigateRadius">Search radius (m)</label>
+                                    <input id="investigateRadius" type="number" step="any" min="0.1" x-model="investigate.radius" required>
+                                </div>
+                                <div>
+                                    <label for="investigateTimebox">Time limit (seconds)</label>
+                                    <input id="investigateTimebox" type="number" step="any" min="0.1" x-model="investigate.timebox" required>
+                                </div>
+                            </div>
+                        </fieldset>
+                        <button type="submit" class="dx-primary-action dx-send-investigate"
+                                :disabled="!canSendGuidance()">Send Investigate</button>
+                        <p x-show="!canSendGuidance()" class="dx-meta dx-action-help"
+                           x-text="commandWaiting() ? 'Wait for the previous command to finish processing.' : availableActions()"></p>
+                        <p x-show="guidanceMessage" role="status" aria-live="polite"
+                           class="dx-command-feedback" :class="guidanceError ? 'dx-command-error' : ''"
+                           x-text="guidanceMessage"></p>
+                        <button type="button" x-show="guidanceOutcomeUnknown" class="dx-link-button"
+                                @click="checkGuidanceStatus()">Refresh command status</button>
+                    </form>
+
+                    <div class="dx-future-guidance" aria-label="Future area guidance controls">
+                        <button type="button" disabled title="Area prioritization is not available on this controller">Prioritize</button>
+                        <button type="button" disabled title="Area exclusion is not available on this controller">Exclude</button>
+                    </div>
+                    <p class="dx-meta dx-future-note">Prioritize and Exclude require the corresponding controller integration.</p>
+                    <div x-show="activeCell" class="dx-active-cell">
+                        <h3>Active investigation</h3>
+                        <p x-text="activeCell ? 'Cell ' + activeCell.id + ' · controller task in progress' : ''"></p>
+                    </div>
+                    <div class="dx-grid-key"><span><i class="dx-swatch"></i>Selected cell</span><span><i class="dx-swatch dx-investigating"></i>Active investigation</span></div>
+                </section>
                 <!-- Panel Navigation Tabs -->
-                <div class="flex mb-4 border-b border-gray-300">
-                    <button @click="panelView = 'config'"
+                <div class="dx-tabs flex mb-4 border-b border-gray-300" role="tablist" aria-label="Mission sections">
+                    <button role="tab" :aria-selected="panelView === 'config'" @click="panelView = 'config'"
                         :class="panelView === 'config' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
                         class="px-3 py-2 text-sm font-medium">
                         Mission Config
                     </button>
-                    <button @click="panelView = 'search-areas'"
+                    <button role="tab" :aria-selected="panelView === 'search-areas'" @click="panelView = 'search-areas'"
                         :class="panelView === 'search-areas' ? 'border-b-2 border-blue-500 text-blue-600' : 'text-gray-500'"
-                        :disabled="missionState === 'idle'"
+
                         class="px-3 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed">
-                        Search Areas
+                        Mission / Guidance
                     </button>
                 </div>
 
@@ -138,6 +154,11 @@
                     </div>
                     <div x-show="submitStatus === 'error' && generalError" class="mb-4 p-2 bg-red-100 border border-red-400 text-red-700 rounded text-sm" x-text="generalError"></div>
 
+                    <ul x-show="Object.keys(errors).length" role="alert" class="text-red-600 text-xs mb-4">
+                        <template x-for="[field, message] in Object.entries(errors)" :key="field">
+                            <li x-text="field + ': ' + message"></li>
+                        </template>
+                    </ul>
                     <!-- Applied Defaults Display -->
                     <div x-show="appliedDefaults.length > 0" class="mb-4 p-2 bg-blue-100 border border-blue-400 text-blue-700 rounded text-sm">
                         <p class="font-semibold mb-1">Defaults applied:</p>
@@ -148,9 +169,10 @@
                         </ul>
                     </div>
 
-                    <form @submit.prevent="submitMission()" class="space-y-4">
+                    <form @submit.prevent="submitMission()" class="dx-config-form space-y-4">
+                    <p x-show="!canConfigureMission()" class="text-xs" x-text="availableActions()"></p>
                     <!-- Location Info Section -->
-                    <fieldset class="border border-gray-300 rounded p-3">
+                    <fieldset :disabled="!canConfigureMission() || isSubmitting" class="border border-gray-300 rounded p-3">
                         <legend class="font-semibold text-sm px-1">Location Info</legend>
 
                         <div class="mb-3">
@@ -179,7 +201,7 @@
                     </fieldset>
 
                     <!-- Person Details Section -->
-                    <fieldset class="border border-gray-300 rounded p-3">
+                    <fieldset :disabled="!canConfigureMission() || isSubmitting" class="border border-gray-300 rounded p-3">
                         <legend class="font-semibold text-sm px-1">Person Details</legend>
 
                         <div class="mb-3">
@@ -280,7 +302,7 @@
                     </fieldset>
 
                     <!-- Weather Section -->
-                    <fieldset class="border border-gray-300 rounded p-3">
+                    <fieldset :disabled="!canConfigureMission() || isSubmitting" class="border border-gray-300 rounded p-3">
                         <legend class="font-semibold text-sm px-1">Weather</legend>
 
                         <div class="mb-3">
@@ -312,7 +334,7 @@
                     </fieldset>
 
                     <!-- Drone Config Section -->
-                    <fieldset class="border border-gray-300 rounded p-3">
+                    <fieldset :disabled="!canConfigureMission() || isSubmitting" class="border border-gray-300 rounded p-3">
                         <legend class="font-semibold text-sm px-1">Drone Configuration</legend>
 
                         <div class="mb-3">
@@ -347,11 +369,43 @@
                                 class="w-full px-2 py-1 border rounded text-sm">
                             <p x-show="hasError('drone.detection_range')" x-text="getError('drone.detection_range')" class="text-red-500 text-xs mt-1"></p>
                         </div>
-                    </fieldset>
 
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1" for="speed_mps">Target Travel Speed (0.5–3 m/s)</label>
+                            <input id="speed_mps" :disabled="!canConfigureMission() || isSubmitting" type="number" x-model="form.drone.speed_mps" min="0.5" max="3" step="0.1" placeholder="0.5"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                            <p x-show="hasError('drone.speed_mps')" x-text="getError('drone.speed_mps')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+                        <div class="mb-3">
+                            <label class="block text-xs font-medium mb-1" for="camera_fov_degrees">Camera FOV (20–90 degrees)</label>
+                            <input id="camera_fov_degrees" :disabled="!canConfigureMission() || isSubmitting" type="number" x-model="form.drone.camera_fov_degrees" min="20" max="90" step="0.1" placeholder="45"
+                                class="w-full px-2 py-1 border rounded text-sm">
+                            <p x-show="hasError('drone.camera_fov_degrees')" x-text="getError('drone.camera_fov_degrees')" class="text-red-500 text-xs mt-1"></p>
+                        </div>
+                    </fieldset>
+                    <details class="dx-scenarios">
+                        <summary>Reusable Scenarios</summary>
+                        <fieldset class="mb-4 p-3 border rounded">
+                        <legend class="text-sm font-semibold">Reusable Scenarios</legend>
+                        <label for="scenarioName" class="block text-xs">Scenario name</label>
+                        <input id="scenarioName" type="text" maxlength="80" x-model="scenarioName" class="w-full border rounded px-2 py-1">
+                        <button type="button" @click="saveScenario()" :disabled="!missionDefaults"
+                            class="mt-2 px-2 py-1 border rounded disabled:opacity-50">Save Scenario</button>
+                        <label for="savedScenario" class="block mt-2 text-xs">Saved scenarios</label>
+                        <select id="savedScenario" x-model="selectedScenario" class="w-full border rounded px-2 py-1">
+                            <option value="">Select a scenario</option>
+                            <template x-for="name in savedScenarioNames" :key="name"><option :value="name" x-text="name"></option></template>
+                        </select>
+                        <button type="button" @click="loadScenario()" :disabled="!selectedScenario || !missionDefaults"
+                            class="mt-2 px-2 py-1 border rounded disabled:opacity-50">Load Scenario</button>
+                        <p class="text-xs mt-2">Save and load affect this form only. Submit and Start remain separate actions.</p>
+                        <p role="status" class="text-xs mt-2" :class="scenarioError ? 'text-red-600' : 'text-green-700'" x-text="scenarioMessage"></p>
+                        </fieldset>
+                    </details>
+                    <p class="dx-meta dx-submit-note">Submit validates the configuration. Starting the mission is a separate action.</p>
                     <!-- Submit Button -->
                     <button type="submit"
-                        :disabled="isSubmitting"
+                        :disabled="isSubmitting || !canConfigureMission()"
                         :class="isSubmitting ? 'bg-gray-400' : 'bg-blue-500 hover:bg-blue-600'"
                         class="w-full py-2 text-white font-semibold rounded transition-colors">
                         <span x-show="!isSubmitting">Submit Mission</span>
@@ -362,7 +416,7 @@
 
                 <!-- Search Areas Planning Panel -->
                 <div x-show="panelView === 'search-areas'">
-                    <h2 class="text-lg font-bold mb-4">Search Areas</h2>
+                    <h2 class="text-lg font-bold mb-4">Mission and Operator Guidance</h2>
 
                     <!-- Mission Summary -->
                     <div class="mb-4 p-3 bg-white border border-gray-300 rounded">
@@ -373,7 +427,7 @@
                                        class="text-red-600 font-semibold">
                                         Mission information may be outdated.
                                     </p>
-                            <p><span class="font-medium">LKP:</span> (<span x-text="form.last_known_position_x || '0'"></span>, <span x-text="form.last_known_position_y || '0'"></span>)</p>
+                            <p><span class="font-medium">LKP:</span> (<span x-text="acceptedMission?.last_known_position?.[0] ?? 'Unavailable'"></span>, <span x-text="acceptedMission?.last_known_position?.[1] ?? 'Unavailable'"></span>)</p>
                             <!-- PBI #74: guidance feedback (see HTTP interface) -->
                             <template x-if="lastGuidance">
                                 <div class="pt-1 mt-1 border-t border-gray-200">
@@ -386,7 +440,7 @@
                                                   'text-gray-500': lastGuidance.outcome === 'no_change',
                                                   'text-red-600': lastGuidance.outcome === 'failed',
                                               }"
-                                              x-text="'· ' + ({ plan_updated: 'Plan updated', no_change: 'No change', failed: 'Failed' }[lastGuidance.outcome] || 'Received')"></span>
+                                              x-text="guidanceOutcomeLabel(lastGuidance)"></span>
                                     </p>
                                     <p class="text-gray-600" x-text="lastGuidance.message"></p>
                                 </div>
@@ -394,74 +448,28 @@
                         </div>
                     </div>
 
-                    <!-- Search Zones List -->
-                    <div class="mb-4">
-                        <div class="flex justify-between items-center mb-2">
-                            <h3 class="text-sm font-semibold">Zones</h3>
-                            <button @click="addSearchZone()"
-                                class="px-2 py-1 bg-green-500 text-white rounded text-xs hover:bg-green-600">
-                                + Add Zone
-                            </button>
-                        </div>
-
-                        <div x-show="searchZones.length === 0" class="text-gray-500 text-sm italic p-2">
-                            No search zones defined. Add a zone or draw on the map.
-                        </div>
-
-                        <div class="space-y-2">
-                            <template x-for="(zone, index) in searchZones" :key="zone.id">
-                                <div class="p-2 bg-white border border-gray-300 rounded">
-                                    <div class="flex justify-between items-center mb-2">
-                                        <input type="text" x-model="zone.name"
-                                            class="text-sm font-medium bg-transparent border-b border-transparent hover:border-gray-300 focus:border-blue-500 focus:outline-none"
-                                            :placeholder="'Zone ' + (index + 1)">
-                                        <button @click="removeSearchZone(index)"
-                                            class="text-red-500 hover:text-red-700 text-xs">Remove</button>
-                                    </div>
-                                    <div class="grid grid-cols-2 gap-2 text-xs">
-                                        <div>
-                                            <label class="block text-gray-500">Priority</label>
-                                            <select x-model="zone.priority" class="w-full px-1 py-0.5 border border-gray-300 rounded text-xs">
-                                                <option value="high">High</option>
-                                                <option value="medium">Medium</option>
-                                                <option value="low">Low</option>
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label class="block text-gray-500">Status</label>
-                                            <span :class="{
-                                                'text-gray-500': zone.status === 'queued',
-                                                'text-blue-500': zone.status === 'active',
-                                                'text-green-500': zone.status === 'complete'
-                                            }" class="capitalize" x-text="zone.status"></span>
-                                        </div>
-                                    </div>
-                                    <div class="mt-2 text-xs">
-                                        <label class="block text-gray-500">Bounds (x1, y1, x2, y2)</label>
-                                        <div class="flex gap-1">
-                                            <input type="number" x-model="zone.bounds.x1" placeholder="x1"
-                                                class="w-1/4 px-1 py-0.5 border border-gray-300 rounded text-xs">
-                                            <input type="number" x-model="zone.bounds.y1" placeholder="y1"
-                                                class="w-1/4 px-1 py-0.5 border border-gray-300 rounded text-xs">
-                                            <input type="number" x-model="zone.bounds.x2" placeholder="x2"
-                                                class="w-1/4 px-1 py-0.5 border border-gray-300 rounded text-xs">
-                                            <input type="number" x-model="zone.bounds.y2" placeholder="y2"
-                                                class="w-1/4 px-1 py-0.5 border border-gray-300 rounded text-xs">
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
-                        </div>
+                    <!-- Investigation uses the shared cell panel at the top of the sidebar. -->
+                    <div class="dx-action-panel dx-guidance-shortcut">
+                        <h3>Investigate a reported sighting</h3>
+                        <p class="dx-meta">Select a grid cell or enter local X/Y coordinates. The command editor is directly below the selected-cell details.</p>
+                        <button type="button" class="dx-secondary-action" @click="openInvestigationEditor()">Open investigation controls</button>
                     </div>
 
                     <!-- Action Buttons -->
                     <div class="space-y-2">
-                        <button type="button" data-testid="pbi67-start-search" @click="startSearch()"
-                            :disabled="searchZones.length === 0 || missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending"
-                            :class="searchZones.length === 0 || missionState !== 'ready' || $store.pbi67Start.busy || $store.pbi67Start.pending ? 'bg-gray-400' : 'bg-green-500 hover:bg-green-600'"
-                            class="w-full py-2 text-white font-semibold rounded transition-colors disabled:cursor-not-allowed">
-                            Start Search
-                        </button>
+                        <div class="dx-action-panel">
+                            <div class="dx-panel-title">Mission launch</div>
+                            <p class="dx-meta mb-2" x-text="availableActions()"></p>
+                            <button type="button" data-testid="pbi67-start" @click="startSearch()"
+                                x-effect="window.DroneXStart.observe(missionState)"
+                                :disabled="!canStartMission()"
+                                class="dx-primary-action">Start Mission</button>
+                            <p class="dx-meta mt-2" role="status" data-testid="pbi67-message"
+                               x-text="$store.pbi67Start.message"></p>
+                            <button type="button" class="dx-link-button mt-2"
+                                x-show="$store.pbi67Start.pending || $store.pbi67Start.message.includes('unknown') || $store.pbi67Start.message.includes('Could not refresh')"
+                                @click="window.DroneXStart.check($data)">Refresh start status</button>
+                        </div>
                         <p x-show="missionState !== 'ready' && missionState !== 'searching'"
                             class="text-xs text-red-600">
                             Mission must be ready before starting.
@@ -478,19 +486,17 @@
             </div>
 
             <!-- Center panel - Map -->
-            <div class="h-full w-3/5 bg-orange-500">
+            <div class="dx-map h-full">
                 <div x-data="mapComponent" x-init="initMap()" @dronex-telemetry.window="updateDrone($event.detail)" class="w-full h-full flex flex-col">
                     <!-- Map Container -->
                     <div x-ref="mapContainer" class="w-full flex-1 min-h-0"></div>
 
                     <!-- UI Controls using Alpine -->
-                    <div class="py-2">
+                    <div class="dx-map-footer">
                         <button @click="resetView()" class="px-3 py-1 bg-blue-500 text-white rounded">
                             Reset View
                         </button>
-                        <button>Add Area</button>
-                        <input type="file">
-                        <button>Load Zones</button>
+
                     </div>
                 </div>
         <!-- Existing Drone Telemetry -->
@@ -507,6 +513,12 @@
                             lastGuidance: null,
                             telemetry: null,
                             coveragePercent: null,
+                            coverageVisited: null,
+                            coverageTotal: null,
+                            coverageLastAdvanceAt: null,
+                            coverageLastVisitCount: null,
+                            coverageUnchangedSeconds: 0,
+                            searchBounds: null,
                             coverageBusy: false,
                             coverageCheckedAt: null,
                             lastSimTickAt: null,
@@ -514,9 +526,23 @@
                             firstConnectionFailureAt: null,
                             connectionCheckBusy: false,
                             connectionTimer: null,
+                            missionDefaults: null,
+                            scenarioName: '',
+                            selectedScenario: '',
+                            savedScenarioNames: [],
+                            scenarioMessage: '',
+                            scenarioError: false,
+                            selectedCell: null,
+                            activeCell: null,
+                            investigationEditorOpen: false,
                             panelView: 'config', // 'config' or 'search-areas'
-                            searchZones: [],
-                            nextZoneId: 1,
+                            acceptedMission: null,
+                            investigate: {x: '', y: '', radius: '10', timebox: '60'},
+                            guidanceBusy: false,
+                            guidancePendingId: null,
+                            guidanceOutcomeUnknown: false,
+                            guidanceMessage: '',
+                            guidanceError: false,
                             form: {
                                 last_known_position_x: '',
                                 last_known_position_y: '',
@@ -538,7 +564,9 @@
                                     start_position_x: '',
                                     start_position_y: '',
                                     max_flight_minutes: '',
-                                    detection_range: ''
+                                    detection_range: '',
+                                    speed_mps: '',
+                                    camera_fov_degrees: ''
                                 }
                             },
                             errors: {},
@@ -570,14 +598,63 @@
 
                             async fetchMissionState() {
                                 try {
-                                    const response = await fetch('http://127.0.0.1:5000/mission');
+                                    const response = await fetch('/mission');
                                     if (response.ok) {
                                         const data = await response.json();
                                         this.missionState = data.mission_state;
+                                        this.acceptedMission = data.mission;
+                                        this.missionDefaults = data.defaults || null;
+                                        if (this.missionDefaults) this.refreshScenarios();
+                                        if (this.missionState !== 'idle' && !this.searchBounds) this.fetchSearchBounds();
+                                        if (this.missionState === 'idle') this.searchBounds = null;
                                     }
                                 } catch (error) {
                                     console.error('Failed to fetch mission state:', error);
                                 }
+                            },
+
+                            async fetchSearchBounds() {
+                                try {
+                                    const response = await fetch('/search_area', {cache:'no-store'});
+                                    if (!response.ok) return;
+                                    const area = await response.json();
+                                    if (['x_min','y_min','width','height'].every(key =>
+                                            typeof area[key] === 'number' && Number.isFinite(area[key])) &&
+                                            area.width > 0 && area.height > 0) {
+                                        this.searchBounds = area;
+                                    }
+                                } catch (error) {
+                                    console.warn('Search area unavailable:', error);
+                                }
+                            },
+
+                            isOutsideSearchArea() {
+                                if (this.controllerStatus !== 'connected' ||
+                                    !['searching','investigating'].includes(this.missionState) ||
+                                    !this.searchBounds || !this.telemetry?.position_valid) return false;
+                                const p = this.telemetry.position;
+                                const a = this.searchBounds;
+                                if (!Array.isArray(p) || p.length < 2 ||
+                                    !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return false;
+                                return p[0] < a.x_min || p[0] > a.x_min + a.width ||
+                                       p[1] < a.y_min || p[1] > a.y_min + a.height;
+                            },
+
+                            isDestinationOutsideSearchArea() {
+                                if (this.controllerStatus !== 'connected' ||
+                                    this.missionState !== 'searching' || !this.searchBounds) return false;
+                                const p = this.telemetry?.destination;
+                                const a = this.searchBounds;
+                                if (!Array.isArray(p) || p.length < 2 ||
+                                    !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return false;
+                                return p[0] < a.x_min || p[0] >= a.x_min + a.width ||
+                                       p[1] < a.y_min || p[1] >= a.y_min + a.height;
+                            },
+
+                            formatPosition(position) {
+                                return Array.isArray(position) && position.length >= 2 &&
+                                    position.every(v => typeof v === 'number' && Number.isFinite(v)) ?
+                                    position.map(v => v.toFixed(1)).join(', ') : 'None reported';
                             },
 
                             // PBI #61: Detect both HTTP failures and a paused Webots simulation.
@@ -615,6 +692,7 @@
                                     this.lastControllerResponseAt = now;
                                     this.firstConnectionFailureAt = null;
                                     this.lastGuidance = data.last_guidance || null;
+                                    this.observeGuidance(this.lastGuidance);
                                     this.telemetry = data;
                                     this.missionState = data.mission_state;
 
@@ -627,6 +705,14 @@
                                         return;
                                     }
 
+                                    if (data.sim_tick < this.lastSimTick) {
+                                        if (this.guidancePendingId !== null || this.guidanceOutcomeUnknown) {
+                                            this.guidanceMessage = 'Controller restarted. Previous command outcome is unavailable.';
+                                            this.guidanceError = true;
+                                        }
+                                        this.guidancePendingId = null;
+                                        this.guidanceOutcomeUnknown = false;
+                                    }
                                     const tickAdvanced = data.sim_tick !== this.lastSimTick;
 
                                     if (tickAdvanced) {
@@ -698,6 +784,23 @@
                                     const value = data.coverage_percent;
                                     this.coveragePercent = typeof value === 'number' && Number.isFinite(value) &&
                                         value >= 0 && value <= 100 ? value : null;
+                                    // The backend counts visited 2 m cells, not completed 10 m grid cells.
+                                    const rows = Array.isArray(data.cells) ? data.cells : null;
+                                    const total = Number.isInteger(data.rows) && Number.isInteger(data.cols) &&
+                                        data.rows > 0 && data.cols > 0 ? data.rows * data.cols : null;
+                                    const visited = rows && total && rows.length === data.rows &&
+                                        rows.every(row => Array.isArray(row) && row.length === data.cols) ?
+                                        rows.reduce((count, row) => count + row.filter(c => c === 'swept').length, 0) : null;
+                                    this.coverageVisited = visited;
+                                    this.coverageTotal = total;
+                                    if (visited !== null) {
+                                        if (this.coverageLastVisitCount === null ||
+                                            this.coverageLastVisitCount !== visited || this.coverageLastAdvanceAt === null) {
+                                            this.coverageLastAdvanceAt = now;
+                                        }
+                                        this.coverageLastVisitCount = visited;
+                                        this.coverageUnchangedSeconds = Math.max(0, Math.floor((now - this.coverageLastAdvanceAt) / 1000));
+                                    }
                                 } catch (error) {
                                     this.coveragePercent = null;
                                 } finally {
@@ -767,6 +870,54 @@
                                 return this.errors[field] || '';
                             },
 
+                            scenarioStore() {
+                                if (!this.missionDefaults) throw new Error('Mission defaults are not available yet. Try again when connected.');
+                                return new window.DroneXScenarios.ScenarioStore(window.localStorage, this.missionDefaults);
+                            },
+
+                            refreshScenarios() {
+                                try {
+                                    const result = this.scenarioStore().list();
+                                    this.savedScenarioNames = result.names;
+                                    if (result.invalid) {
+                                        this.scenarioError = true;
+                                        this.scenarioMessage = 'Some saved scenarios are invalid or outdated and cannot be loaded.';
+                                    }
+                                } catch (error) {
+                                    this.savedScenarioNames = [];
+                                    this.scenarioError = true;
+                                    this.scenarioMessage = error.message;
+                                }
+                            },
+
+                            saveScenario() {
+                                try {
+                                    this.selectedScenario = this.scenarioStore().save(this.scenarioName, this.buildPayload());
+                                    this.refreshScenarios();
+                                    this.scenarioError = false;
+                                    this.scenarioMessage = 'Scenario saved. Current mission unchanged.';
+                                } catch (error) {
+                                    this.scenarioError = true;
+                                    this.scenarioMessage = error.message;
+                                }
+                            },
+
+                            loadScenario() {
+                                try {
+                                    const mission = this.scenarioStore().load(this.selectedScenario);
+                                    this.form = window.DroneXScenarios.toForm(mission);
+                                    this.errors = {};
+                                    this.generalError = '';
+                                    this.submitStatus = '';
+                                    this.appliedDefaults = [];
+                                    this.scenarioError = false;
+                                    this.scenarioMessage = 'Scenario loaded into form. Edit it, then submit when ready. Current mission unchanged.';
+                                } catch (error) {
+                                    this.scenarioError = true;
+                                    this.scenarioMessage = error.message;
+                                }
+                            },
+
                             addDestination() {
                                 this.form.person.possible_destinations.push({ x: '', y: '' });
                             },
@@ -775,26 +926,158 @@
                                 this.form.person.possible_destinations.splice(index, 1);
                             },
 
-                            addSearchZone() {
-                                this.searchZones.push({
-                                    id: this.nextZoneId++,
-                                    name: `Zone ${this.searchZones.length + 1}`,
-                                    priority: 'medium',
-                                    status: 'queued',
-                                    bounds: { x1: '', y1: '', x2: '', y2: '' }
+                            commandWaiting() {
+                                return this.guidanceBusy || this.guidancePendingId !== null ||
+                                    this.guidanceOutcomeUnknown || this.lastGuidance?.status === 'received';
+                            },
+
+                            canConfigureMission() {
+                                return this.controllerStatus === 'connected' &&
+                                    ['idle', 'ready'].includes(this.missionState) &&
+                                    !this.$store?.pbi67Start?.busy && !this.$store?.pbi67Start?.pending;
+                            },
+
+                            canStartMission() {
+                                return this.canConfigureMission() && this.missionState === 'ready';
+                            },
+
+                            canSendGuidance() {
+                                return this.controllerStatus === 'connected' &&
+                                    this.missionState === 'searching' && !this.telemetry?.detection_pending && !this.commandWaiting();
+                            },
+
+                            canSendDetection() {
+                                return this.controllerStatus === 'connected' && !!this.telemetry?.detection_pending &&
+                                    ['searching', 'investigating', 'confirming'].includes(this.missionState) && !this.commandWaiting();
+                            },
+
+                            availableActions() {
+                                if (this.controllerStatus !== 'connected') return 'Waiting for fresh telemetry before mission actions.';
+                                return {
+                                    idle: 'Configure a mission to make it ready.',
+                                    ready: 'Mission ready. Start when ready to launch.',
+                                    searching: 'Searching. Investigate guidance is available.',
+                                    investigating: 'Investigating. Wait for the current investigation to finish.',
+                                    confirming: 'Review the detection snapshot, then Confirm or Reject.',
+                                    found: 'Person confirmed. Awaiting mission completion.'
+                                }[this.missionState] || 'Mission state unavailable.';
+                            },
+
+                            guidanceOutcomeLabel(guidance) {
+                                if (guidance.status === 'received') return 'Received: awaiting controller';
+                                if (guidance.status === 'failed' || guidance.outcome === 'failed') return 'Failed';
+                                return 'Processed: ' + ({plan_updated: 'plan updated', no_change: 'no change'}[guidance.outcome] || guidance.outcome || 'no outcome reported');
+                            },
+
+                            observeGuidance(guidance) {
+                                if (guidance && guidance.command_id === this.guidancePendingId &&
+                                        ['processed', 'failed'].includes(guidance.status)) {
+                                    this.guidancePendingId = null;
+                                    this.guidanceError = guidance.status === 'failed';
+                                    this.guidanceMessage = this.guidanceOutcomeLabel(guidance) + '. ' + guidance.message;
+                                }
+                            },
+
+                            async checkGuidanceStatus() {
+                                if (this.connectionCheckBusy) return;
+                                await this.checkController();
+                                if (this.controllerStatus === 'connected' && this.guidanceOutcomeUnknown &&
+                                        this.lastGuidance?.status !== 'received') {
+                                    this.guidanceOutcomeUnknown = false;
+                                    this.guidanceError = false;
+                                    this.guidanceMessage = 'Feedback refreshed. Check the latest controller outcome below before sending again.';
+                                }
+                            },
+
+                            async sendOperatorCommand(type, params) {
+                                const allowed = type === 'investigate' ? this.canSendGuidance() :
+                                    ['confirm_detection', 'reject_detection'].includes(type) && this.canSendDetection();
+                                if (!allowed) return false;
+                                this.guidanceBusy = true;
+                                this.guidanceError = false;
+                                this.guidanceMessage = 'Sending command...';
+                                const controller = new AbortController();
+                                const timer = setTimeout(() => controller.abort(), 2500);
+                                try {
+                                    const response = await fetch('/command', {
+                                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                                        body: JSON.stringify({type, params}), signal: controller.signal
+                                    });
+                                    const data = await response.json();
+                                    if (!response.ok) {
+                                        if (response.status >= 500) throw new Error('Controller outcome unavailable');
+                                        const errors = Array.isArray(data.errors) ? data.errors.map(e => e.message).join('; ') : '';
+                                        this.guidanceError = true;
+                                        this.guidanceMessage = 'Rejected: ' + (data.error || errors || 'HTTP ' + response.status);
+                                        return false;
+                                    }
+                                    if (data.status !== 'accepted' || !Number.isSafeInteger(data.command_id)) throw new Error('Invalid acknowledgment');
+                                    this.guidancePendingId = data.command_id;
+                                    this.guidanceMessage = 'Received #' + data.command_id + '. Waiting for controller processing.';
+                                    this.observeGuidance(this.lastGuidance);
+                                    return true;
+                                } catch (error) {
+                                    this.guidanceError = true;
+                                    this.guidanceOutcomeUnknown = true;
+                                    this.guidanceMessage = 'Command result unknown. Check command status before sending again.';
+                                    return false;
+                                } finally {
+                                    clearTimeout(timer);
+                                    this.guidanceBusy = false;
+                                }
+                            },
+
+                            selectGridCell(cell) {
+                                this.selectedCell = cell;
+                                this.prepareCellInvestigation(cell);
+                            },
+
+                            openInvestigationEditor(cell = null) {
+                                this.investigationEditorOpen = true;
+                                if (cell) this.prepareCellInvestigation(cell);
+                                this.$nextTick(() => {
+                                    this.$refs.investigationPanel?.scrollIntoView({block:'start', behavior:'smooth'});
                                 });
                             },
 
-                            removeSearchZone(index) {
-                                this.searchZones.splice(index, 1);
+                            prepareCellInvestigation(cell) {
+                                if (!cell || !Array.isArray(cell.center_local) ||
+                                    cell.center_local.length !== 2 ||
+                                    !cell.center_local.every(Number.isFinite)) return;
+                                // Round only the editable form values, preserving the exact source cell geometry.
+                                this.investigate.x = String(Number(cell.center_local[0].toFixed(2)));
+                                this.investigate.y = String(Number(cell.center_local[1].toFixed(2)));
+                                this.investigationEditorOpen = true;
+                                this.guidanceError = false;
+                                this.guidanceMessage = '';
+                                this.$nextTick(() => {
+                                    this.$refs.investigationPanel?.scrollIntoView({block:'start', behavior:'smooth'});
+                                });
+                            },
+
+                            async investigateArea() {
+                                if (!this.canSendGuidance()) return false;
+                                const values = ['x', 'y', 'radius', 'timebox'].map(key => {
+                                    const value = this.investigate[key];
+                                    return String(value).trim() === '' ? NaN : Number(value);
+                                });
+                                if (!values.every(Number.isFinite) || values[2] <= 0 || values[3] <= 0) {
+                                    this.guidanceError = true;
+                                    this.guidanceMessage = 'Enter numeric X/Y coordinates and a radius and time limit greater than zero.';
+                                    return false;
+                                }
+                                return this.sendOperatorCommand('investigate', {
+                                    location: values.slice(0, 2), radius: values[2], timebox: values[3]
+                                });
                             },
 
                             async startSearch() {
-                                if (this.searchZones.length === 0) {
-                                    return false;
-                                }
-
+                                if (!this.canStartMission()) return false;
                                 return await window.DroneXStart.start(this);
+                            },
+
+                            parseNumber(value) {
+                                return typeof value === 'string' && value.trim() === '' ? NaN : Number(value);
                             },
 
                             buildPayload() {
@@ -802,8 +1085,8 @@
 
                                 // Last known position - only if both x and y are filled
                                 if (this.form.last_known_position_x !== '' || this.form.last_known_position_y !== '') {
-                                    const x = parseFloat(this.form.last_known_position_x);
-                                    const y = parseFloat(this.form.last_known_position_y);
+                                    const x = this.parseNumber(this.form.last_known_position_x);
+                                    const y = this.parseNumber(this.form.last_known_position_y);
                                     payload.last_known_position = [
                                         isNaN(x) ? this.form.last_known_position_x : x,
                                         isNaN(y) ? this.form.last_known_position_y : y
@@ -812,7 +1095,7 @@
 
                                 // Minutes since seen
                                 if (this.form.minutes_since_seen !== '') {
-                                    const val = parseFloat(this.form.minutes_since_seen);
+                                    const val = this.parseNumber(this.form.minutes_since_seen);
                                     payload.minutes_since_seen = isNaN(val) ? this.form.minutes_since_seen : val;
                                 }
 
@@ -828,8 +1111,8 @@
                                 // Possible destinations - convert and include only if not empty
                                 if (this.form.person.possible_destinations.length > 0) {
                                     const destinations = this.form.person.possible_destinations.map(d => {
-                                        const x = parseFloat(d.x);
-                                        const y = parseFloat(d.y);
+                                        const x = this.parseNumber(d.x);
+                                        const y = this.parseNumber(d.y);
                                         return [isNaN(x) ? d.x : x, isNaN(y) ? d.y : y];
                                     });
                                     person.possible_destinations = destinations;
@@ -846,20 +1129,26 @@
                                 // Drone object
                                 const drone = {};
                                 if (this.form.drone.start_position_x !== '' || this.form.drone.start_position_y !== '') {
-                                    const x = parseFloat(this.form.drone.start_position_x);
-                                    const y = parseFloat(this.form.drone.start_position_y);
+                                    const x = this.parseNumber(this.form.drone.start_position_x);
+                                    const y = this.parseNumber(this.form.drone.start_position_y);
                                     drone.start_position = [
                                         isNaN(x) ? this.form.drone.start_position_x : x,
                                         isNaN(y) ? this.form.drone.start_position_y : y
                                     ];
                                 }
                                 if (this.form.drone.max_flight_minutes !== '') {
-                                    const val = parseFloat(this.form.drone.max_flight_minutes);
+                                    const val = this.parseNumber(this.form.drone.max_flight_minutes);
                                     drone.max_flight_minutes = isNaN(val) ? this.form.drone.max_flight_minutes : val;
                                 }
                                 if (this.form.drone.detection_range !== '') {
-                                    const val = parseFloat(this.form.drone.detection_range);
+                                    const val = this.parseNumber(this.form.drone.detection_range);
                                     drone.detection_range = isNaN(val) ? this.form.drone.detection_range : val;
+                                }
+                                for (const name of ['speed_mps', 'camera_fov_degrees']) {
+                                    if (this.form.drone[name] !== '') {
+                                        const value = Number(this.form.drone[name]);
+                                        drone[name] = Number.isFinite(value) ? value : this.form.drone[name];
+                                    }
                                 }
                                 if (Object.keys(drone).length > 0) payload.drone = drone;
 
@@ -906,7 +1195,7 @@
                                 }
 
                                 // Check drone fields
-                                const droneFields = ['start_position', 'max_flight_minutes', 'detection_range'];
+                                const droneFields = ['start_position', 'max_flight_minutes', 'detection_range', 'speed_mps', 'camera_fov_degrees'];
                                 for (const field of droneFields) {
                                     if (!submitted.drone || !(field in submitted.drone)) {
                                         defaults.push(`drone.${field}`);
@@ -917,6 +1206,12 @@
                             },
 
                             async submitMission() {
+                                if (this.isSubmitting) return false;
+                                if (!this.canConfigureMission()) {
+                                    this.submitStatus = 'error';
+                                    this.generalError = 'Mission configuration is available only before Start, with a connected controller.';
+                                    return false;
+                                }
                                 this.isSubmitting = true;
                                 this.errors = {};
                                 this.generalError = '';
@@ -926,7 +1221,7 @@
                                 const payload = this.buildPayload();
 
                                 try {
-                                    const response = await fetch('http://127.0.0.1:5000/mission', {
+                                    const response = await fetch('/mission', {
                                         method: 'POST',
                                         headers: {
                                             'Content-Type': 'application/json'
@@ -939,11 +1234,14 @@
                                     if (response.ok && data.status === 'accepted') {
                                         this.submitStatus = 'success';
                                         this.missionState = data.mission_state;
+                                        this.searchBounds = null;
+                                        this.fetchSearchBounds();
 
                                         // Fetch the full mission to determine applied defaults
-                                        const missionResponse = await fetch('http://127.0.0.1:5000/mission');
+                                        const missionResponse = await fetch('/mission');
                                         if (missionResponse.ok) {
                                             const missionData = await missionResponse.json();
+                                            this.acceptedMission = missionData.mission;
                                             this.appliedDefaults = this.findAppliedDefaults(payload, missionData.mission);
                                         }
 
@@ -953,8 +1251,10 @@
                                         }, 500);
                                     } else {
                                         this.submitStatus = 'error';
-                                        if (data.errors) {
+                                        if (Array.isArray(data.errors)) {
                                             this.parseErrors(data.errors);
+                                        } else {
+                                            this.generalError = data.error || 'Mission rejected: HTTP ' + response.status;
                                         }
                                     }
                                 } catch (error) {
@@ -979,6 +1279,7 @@
                             return {
                                 async initMap() {
                                     map = L.map(this.$refs.mapContainer).setView([0, 0], 2);
+                                    window.DroneXGrid.mount(map);
                                     L.tileLayer('https://tile.jawg.io/jawg-terrain/{z}/{x}/{y}{r}.png?access-token={accessToken}', {
                                         attribution: '<a href="https://jawg.io">Jawg Maps</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
                                         minZoom: 0,
@@ -1036,16 +1337,29 @@
                 </script>
             </div>
             <!-- Right panel -->
-            <div class="h-full w-1/5 bg-gray-900 p-3 flex flex-col overflow-y-auto">
+            <div class="dx-right h-full flex flex-col">
                 <section class="text-white text-sm mb-4" aria-label="Live mission monitoring">
                     <h2 class="font-semibold mb-2">Mission Monitoring</h2>
                     <p x-show="controllerStatus !== 'connected'" class="text-yellow-300">Live monitoring unavailable. Waiting for fresh telemetry.</p>
                     <div x-show="controllerStatus === 'connected'">
                         <p>State: <span x-text="telemetry?.mission_state || 'Unavailable'"></span></p>
+                        <p x-show="telemetry?.drone_settings_error" x-text="telemetry?.drone_settings_error" class="text-red-300"></p>
                         <p>Task: <span x-text="telemetry?.current_task || 'None reported'"></span></p>
-                        <p>Destination (local m): <span x-text="Array.isArray(telemetry?.destination) ? telemetry.destination.join(', ') : 'None reported'"></span></p>
+                        <p>Destination (local m): <span x-text="formatPosition(telemetry?.destination)"></span></p>
                         <p x-show="!telemetry?.position_wgs84" class="text-yellow-300">Geographical position unavailable.</p>
-                        <p>Search progress: <span x-text="missionState !== 'idle' && coveragePercent !== null ? coveragePercent.toFixed(1) + '%' : 'Unavailable'"></span></p>
+                        <p>Area coverage: <span x-text="missionState !== 'idle' && coveragePercent !== null ? coveragePercent.toFixed(1) + '%' : 'Unavailable'"></span></p>
+                        <p class="dx-meta dx-monitor-note" x-show="coverageVisited !== null && coverageTotal !== null"
+                           x-text="coverageVisited + ' of ' + coverageTotal + ' visited 2 m cells (not verified search completion)'"></p>
+                        <p x-show="isOutsideSearchArea()" class="dx-warning" role="status">
+                            Drone outside the configured search area. This location cannot increase area coverage.
+                        </p>
+                        <p x-show="isDestinationOutsideSearchArea()" class="dx-warning" role="status">
+                            Current patrol destination is outside the configured search area. The route may not add coverage.
+                        </p>
+                        <p x-show="!isOutsideSearchArea() && !isDestinationOutsideSearchArea() && coveragePercent !== null && coverageUnchangedSeconds >= 30 && ['searching','investigating'].includes(missionState)"
+                           class="dx-meta dx-monitor-note">
+                            No new cells visited recently. Revisited cells do not increase coverage.
+                        </p>
                     </div>
                 </section>
                 <h2 class="text-white font-semibold mb-2">Live Camera</h2>
@@ -1063,7 +1377,9 @@
                         Camera feed paused
                     </div>
                 </template>
-                <div class="mt-3 text-white">
+                <details class="dx-camera-settings mt-3">
+                    <summary>Camera settings</summary>
+                    <div class="mt-3 text-white">
                     <label for="cameraFps" class="flex justify-between text-sm">
                         <span>Frame rate</span>
                         <span x-text="`${cameraFps} fps`"></span>
@@ -1078,10 +1394,11 @@
                         <span>Enable live feed</span>
                     </label>
                     <p class="text-xs text-red-300 mt-1" x-show="cameraSettingsError" x-text="cameraSettingsError"></p>
-                </div>
+                    </div>
+                </details>
                 <div x-data="{
                     data: null,
-                    droneURL: 'http://127.0.0.1:5000',
+                    droneURL: '',
                     timer: null,
                     dismissedId: null,
                     async fetchData() {
@@ -1093,17 +1410,7 @@
                         }
                     },
                     async sendCommand(type) {
-                        try {
-                            const resp = await fetch(this.droneURL + '/command', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ type: type, params: {} })
-                            });
-                            const result = await resp.json().catch(() => ({}));
-                            if (!resp.ok) alert(result.error || `HTTP ${resp.status}`);
-                        } catch (e) {
-                            alert('Could not contact drone controller.');
-                        }
+                        return this.sendOperatorCommand(type, {});
                     },
                     init() {
                         this.fetchData();
@@ -1121,9 +1428,9 @@
                             <span x-text="data.detection_confidence != null ? (data.detection_confidence * 100).toFixed(0) + '%' : 'n/a'"></span>
                         </p>
                         <div class="flex gap-2 mt-3">
-                            <button @click="sendCommand('confirm_detection')"
+                            <button :disabled="!canSendDetection()" @click="sendCommand('confirm_detection')"
                                     class="flex-1 py-1 bg-green-500 hover:bg-green-600 rounded font-semibold">Confirm</button>
-                            <button @click="sendCommand('reject_detection')"
+                            <button :disabled="!canSendDetection()" @click="sendCommand('reject_detection')"
                                     class="flex-1 py-1 bg-red-500 hover:bg-red-600 rounded font-semibold">Reject</button>
                         </div>
                     </div>

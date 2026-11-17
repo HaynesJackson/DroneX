@@ -1,0 +1,54 @@
+{
+  "source_commit": "56f8ab9a22ce98b709a5061ec29a02a33754750a",
+  "webots_version": "R2025a",
+  "world_sha256": "5c12f7e4e26d82c90a27e79fdf8cb4d7bc5806460b60bb87cf716bbda4491015",
+  "weights_sha256": "27fccbb2ed9bc78508b9e1758f3e6fa684d4140e75b6a70c2d5d3c206c482653",
+  "tracked_world_or_controller_changes": false,
+  "browser": {
+    "status": "passed",
+    "fps_30": {
+      "enabled": true,
+      "fps": 30
+    },
+    "paused": {
+      "enabled": false,
+      "fps": 30
+    },
+    "restored": {
+      "enabled": true,
+      "fps": 5
+    },
+    "zoom_reset_restored_boundary": true,
+    "page_errors": [],
+    "monitoring": "State: searching; Task: patrol; Destination (local m): -30, 20; Search progress: 0.0%",
+    "detection_alert_visible": false
+  },
+  "navigation": {
+    "status": "interrupted",
+    "requested_speed_mps": 3,
+    "camera_fov_degrees": 80,
+    "last_retrieved_interim": {
+      "samples": 176,
+      "simulation_seconds": 36.024,
+      "destination": [
+        -30,
+        20
+      ],
+      "position": [
+        -25.307103817991447,
+        11.629518853034824,
+        48.66708337898964
+      ],
+      "estimated_max_horizontal_interval_speed_mps": 1.424620763306835,
+      "obstacle_flags": 0,
+      "pending_detection_samples": 0
+    },
+    "final_result_retrieved": false,
+    "reason": "Computer environment became unavailable; Node tool transport closed",
+    "limitation": "Interim summary reconstructed from retrieved test output; not a completed navigation, obstacle, or detector test"
+  },
+  "owned_test_process": {
+    "pid": 18576,
+    "shutdown_confirmed": false
+  }
+}

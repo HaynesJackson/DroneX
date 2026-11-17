@@ -145,6 +145,13 @@ class StartController(unittest.TestCase):
             spec=importlib.util.spec_from_file_location('pbi67_real_drone',Path(__file__).resolve().parents[1]/'system/controllers/mavic2pro_patrol/drone.py')
             module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         robot=module.Mavic.__new__(module.Mavic);robot.state=DroneState();robot.mission_start=MissionStart()
+
+        # Provide mission and camera devices for the characteristics adapter.
+        robot.mission = MissionConfig()
+        robot.camera = Mock()
+        robot.camera.getMinFov.return_value = numpy.radians(20)
+        robot.camera.getMaxFov.return_value = numpy.radians(90)
+        robot.camera.getFov.return_value = numpy.radians(45)
         robot.pending_command=None;robot.time_step=8;robot.task_stack=[]
         robot.probability_grid={'origin_x':-5,'origin_y':-5,'cell_size':10,
             'num_rows':2,'num_cols':3,'probabilities':[[0,0,0],[0,0,1.0]]}

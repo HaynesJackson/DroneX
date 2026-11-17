@@ -1,0 +1,393 @@
+{
+  "source": {
+    "commit": "5211a6ae6f20f40eacda3cc0d4ec0cc198e86324",
+    "webots": "Webots version: R2025a",
+    "world_sha256": "5c12f7e4e26d82c90a27e79fdf8cb4d7bc5806460b60bb87cf716bbda4491015",
+    "r2025a": true,
+    "zoom": true,
+    "min_fov": true,
+    "max_fov": true,
+    "weights_sha256": "27fccbb2ed9bc78508b9e1758f3e6fa684d4140e75b6a70c2d5d3c206c482653",
+    "weights_bytes": 139902255,
+    "worktree_status": ""
+  },
+  "preparation_source_commit": "07aacfc1f64baf2b44ba1f9d683c9e5d62d4d780",
+  "preparation_to_final_changed_files": [
+    "tests/pbi77-scenarios.test.cjs"
+  ],
+  "environment": {
+    "python": "3.14",
+    "pyproj": "3.8.0",
+    "http_port": 5010,
+    "external_hook": "Port isolation and read-only camera/GPS snapshots; original set_position called; no flight/physics/world edits"
+  },
+  "camera": {
+    "fov30": {
+      "sensor": {
+        "fov": 29.999999999999996,
+        "gps": [
+          37.83581015140653,
+          -119.49115524850792,
+          86.39447500132732
+        ],
+        "time": 0.128
+      },
+      "sha256": "b239661b5fc028a6729e0db0ba7b209bdf54c690716251503bd4e664441cb385",
+      "shape": [
+        240,
+        400,
+        3
+      ]
+    },
+    "fov80": {
+      "sensor": {
+        "fov": 80,
+        "gps": [
+          37.83581014474893,
+          -119.4911554882052,
+          86.26096552331293
+        ],
+        "time": 0.584
+      },
+      "sha256": "9fa410cf62825823e59d0b5c52b1fd4a441f6b2cf7370fb79835b9c07029765d",
+      "shape": [
+        240,
+        400,
+        3
+      ]
+    },
+    "mean_absolute_pixel_change": 57.33801736111111,
+    "limitation": "Slight initial settling; not a perfectly identical pose"
+  },
+  "invalid_mission_preserved": true,
+  "workflow": {
+    "exit": 0,
+    "reused_after_world_restart_without_post": true,
+    "submitted_mission": {
+      "drone": {
+        "camera_fov_degrees": 80,
+        "detection_range": 20,
+        "max_flight_minutes": 30,
+        "speed_mps": 0.5,
+        "start_position": [
+          0,
+          0
+        ]
+      },
+      "last_known_position": [
+        -45,
+        15
+      ],
+      "minutes_since_seen": 2,
+      "person": {
+        "age_group": "unknown",
+        "familiar_with_area": "unknown",
+        "mobility": "unknown",
+        "mobility_limitations": "unknown",
+        "notes": "Project-world browser scenario",
+        "physical_condition": "unknown",
+        "possible_destinations": []
+      },
+      "weather": {
+        "current": "clear",
+        "since_disappearance": "clear"
+      }
+    },
+    "first": {
+      "altitude": 43.15314730098567,
+      "current_task": "patrol",
+      "destination": null,
+      "detection_id": 0,
+      "detection_location": null,
+      "detection_pending": false,
+      "drone_settings_error": null,
+      "heading": -3.1312849086675865,
+      "is_moving": false,
+      "last_command_id": 0,
+      "last_guidance": null,
+      "mission_state": "searching",
+      "obstacle_ahead": false,
+      "person_detected": false,
+      "position": [
+        -0.021441131888423115,
+        2.459841137751937,
+        43.15314730098567
+      ],
+      "position_valid": true,
+      "position_wgs84": [
+        37.835810144762604,
+        -119.49115548876547
+      ],
+      "reached_location": false,
+      "sim_tick": 3263,
+      "task_stack": [],
+      "task_stack_depth": 0,
+      "coverage": 0
+    },
+    "moved": {
+      "altitude": 52.31226181065433,
+      "current_task": "patrol",
+      "destination": [
+        -30,
+        20
+      ],
+      "detection_id": 0,
+      "detection_location": null,
+      "detection_pending": false,
+      "drone_settings_error": null,
+      "heading": 3.0986988742892883,
+      "is_moving": false,
+      "last_command_id": 0,
+      "last_guidance": null,
+      "mission_state": "searching",
+      "obstacle_ahead": false,
+      "person_detected": false,
+      "position": [
+        -0.7995050652534701,
+        2.670183746609837,
+        52.31226181065433
+      ],
+      "position_valid": true,
+      "position_wgs84": [
+        37.83581185184289,
+        -119.49116438648818
+      ],
+      "reached_location": false,
+      "sim_tick": 4909,
+      "task_stack": [],
+      "task_stack_depth": 0,
+      "coverage": 0
+    },
+    "investigation": {
+      "altitude": 53.22487389552274,
+      "current_task": "investigate",
+      "destination": [
+        -10,
+        10
+      ],
+      "detection_id": 0,
+      "detection_location": null,
+      "detection_pending": false,
+      "drone_settings_error": null,
+      "heading": 2.95449216491559,
+      "is_moving": false,
+      "last_command_id": 1,
+      "last_guidance": {
+        "command_id": 1,
+        "message": "Investigating (-10, 10), radius 5 m, up to 3 s. Search paused.",
+        "outcome": "plan_updated",
+        "status": "processed",
+        "type": "investigate"
+      },
+      "mission_state": "investigating",
+      "obstacle_ahead": false,
+      "person_detected": false,
+      "position": [
+        -1.7908227678854018,
+        2.8727311766706407,
+        53.22487389552274
+      ],
+      "position_valid": true,
+      "position_wgs84": [
+        37.83581343748353,
+        -119.4911757030919
+      ],
+      "reached_location": false,
+      "sim_tick": 5606,
+      "task_stack": [
+        "patrol"
+      ],
+      "task_stack_depth": 1
+    },
+    "returned_to_patrol": {
+      "altitude": 52.673019245697226,
+      "current_task": "patrol",
+      "destination": [
+        -30,
+        20
+      ],
+      "detection_id": 0,
+      "detection_location": null,
+      "detection_pending": false,
+      "drone_settings_error": null,
+      "heading": 2.864073909282042,
+      "is_moving": false,
+      "last_command_id": 1,
+      "last_guidance": {
+        "command_id": 1,
+        "message": "Investigating (-10, 10), radius 5 m, up to 3 s. Search paused.",
+        "outcome": "plan_updated",
+        "status": "processed",
+        "type": "investigate"
+      },
+      "mission_state": "searching",
+      "obstacle_ahead": false,
+      "person_detected": false,
+      "position": [
+        -2.299323942279443,
+        3.0236857449635863,
+        52.673019245697226
+      ],
+      "position_valid": true,
+      "position_wgs84": [
+        37.83581467457409,
+        -119.49118152225658
+      ],
+      "reached_location": false,
+      "sim_tick": 5943,
+      "task_stack": [],
+      "task_stack_depth": 0
+    },
+    "pause_detected": true,
+    "resume_recovered": true,
+    "live_camera_visible": true,
+    "page_errors": [],
+    "posts": [
+      [
+        "http://127.0.0.1:5010/mission",
+        {
+          "last_known_position": [
+            -45,
+            15
+          ],
+          "minutes_since_seen": 2,
+          "person": {
+            "age_group": "unknown",
+            "mobility": "unknown",
+            "physical_condition": "unknown",
+            "mobility_limitations": "unknown",
+            "familiar_with_area": "unknown",
+            "notes": "Project-world browser scenario"
+          },
+          "weather": {
+            "since_disappearance": "clear",
+            "current": "clear"
+          },
+          "drone": {
+            "start_position": [
+              0,
+              0
+            ],
+            "max_flight_minutes": 30,
+            "detection_range": 20,
+            "speed_mps": 0.5,
+            "camera_fov_degrees": 80
+          }
+        }
+      ],
+      [
+        "http://127.0.0.1:5010/mission/start",
+        {}
+      ],
+      [
+        "http://127.0.0.1:5010/command",
+        {
+          "type": "investigate",
+          "params": {
+            "location": [
+              -10,
+              10
+            ],
+            "radius": 5,
+            "timebox": 3
+          }
+        }
+      ]
+    ]
+  },
+  "gps_comparison": {
+    "sensor": {
+      "fov": 80,
+      "gps": [
+        37.83597706084625,
+        -119.49156595019623,
+        89.59359489750159
+      ],
+      "time": 134.94400000000002
+    },
+    "state": {
+      "altitude": 46.485773009245754,
+      "current_task": "patrol",
+      "destination": [
+        -60,
+        20
+      ],
+      "detection_id": 0,
+      "detection_location": null,
+      "detection_pending": false,
+      "drone_settings_error": null,
+      "heading": 3.0784747602123237,
+      "is_moving": false,
+      "last_command_id": 1,
+      "last_guidance": {
+        "command_id": 1,
+        "message": "Investigating (-10, 10), radius 5 m, up to 3 s. Search paused.",
+        "outcome": "plan_updated",
+        "status": "processed",
+        "type": "investigate"
+      },
+      "mission_state": "searching",
+      "obstacle_ahead": false,
+      "person_detected": false,
+      "position": [
+        -35.65316615375923,
+        21.947558076120913,
+        46.485773009245754
+      ],
+      "position_valid": true,
+      "position_wgs84": [
+        37.835977060846254,
+        -119.49156595019623
+      ],
+      "reached_location": false,
+      "sim_tick": 16868,
+      "task_stack": [],
+      "task_stack_depth": 0
+    },
+    "latlon_difference_degrees": [
+      7.105427357601002e-15,
+      0
+    ]
+  },
+  "coverage": {
+    "first": 0,
+    "sampled": 0.3,
+    "non_unseen_cells": 29,
+    "browser": {
+      "coverage_percent": 0.7,
+      "monitoring": "Mission Monitoring\n\nState: searching\n\nTask: patrol\n\nDestination (local m): -30, 20\n\nSearch progress: 0.7%",
+      "page_errors": []
+    }
+  },
+  "speed_probe": {
+    "samples_per_segment": 96,
+    "damping": {
+      "linear": 0.5,
+      "angular": 0.5
+    },
+    "readings": [
+      {
+        "target": 0.5,
+        "mean": 0.5110090679
+      },
+      {
+        "target": 1,
+        "mean": 0.9917073545
+      },
+      {
+        "target": 2,
+        "mean": 1.9439284687
+      },
+      {
+        "target": 3,
+        "mean": 2.9132934753
+      }
+    ],
+    "limitations": "Straight-flight component fixture, not full terrain/obstacle acceptance; no approved tolerance"
+  },
+  "remaining": [
+    "Physical detector Confirm/Reject and recovery with #70 owner",
+    "High-speed physical obstacle/terrain checks and acceptable error",
+    "Independent PR review; #73/#85 and #75 remain separate"
+  ]
+}

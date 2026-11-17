@@ -1,0 +1,1224 @@
+{
+  "source": {
+    "beforeTop": "24e9592ef9b439aaa22db16c3318c2cd58636cc1",
+    "startupFix": "9e7222a776426b8d0278cd74d50e25e7cb633e51",
+    "afterTop": "f52ac645e58d415002918ced6e48ce33f1317c9b",
+    "testedAdapterBlob": "c59f233ca5e04f9ba3822420528be9a7dcc7969c",
+    "worldSha256": "5c12f7e4e26d82c90a27e79fdf8cb4d7bc5806460b60bb87cf716bbda4491015",
+    "modelSha256": "27fccbb2ed9bc78508b9e1758f3e6fa684d4140e75b6a70c2d5d3c206c482653",
+    "version": "R2025a"
+  },
+  "observations": {
+    "method": "Read-only wrappers call original methods; actual GPS velocities and simulation time; fast motion / realtime detector; OMP and MKL threads 2",
+    "bins": "Heading error <0.15 rad, distance >5m, not climbing/avoiding. Analysis only, not a KR tolerance."
+  },
+  "fullworldComparison": {
+    "transit-low": {
+      "samples": 1448,
+      "straightSamples": 945,
+      "straightMean": 0.5097866684563548,
+      "straightMedian": 0.5132841670224921,
+      "straightMax": 0.5135360362311632,
+      "maxRoll": 0.008780531043049222,
+      "finalPose": [
+        54.85645180550637,
+        2.026221079751849,
+        64.08886051327198,
+        0.001275633492594737,
+        0.03609870214604093,
+        -0.022274625799034782
+      ]
+    },
+    "transit-high": {
+      "samples": 1190,
+      "straightSamples": 387,
+      "straightMean": 2.8298165919868,
+      "straightMedian": 2.8387676763165586,
+      "straightMax": 2.9851833913982686,
+      "maxRoll": 0.008780531043049393,
+      "finalPose": [
+        150.49845896475017,
+        -0.23135674139484763,
+        52.472277193297835,
+        0.0013642752985632048,
+        0.003512498294178197,
+        -2.5749277112859614
+      ]
+    },
+    "aligned-startup-fixed": {
+      "samples": 672,
+      "straightSamples": 534,
+      "straightMean": 2.5824389583063008,
+      "straightMedian": 2.8199657382066357,
+      "straightMax": 2.901973311186425,
+      "maxRoll": 0.008780531043049222,
+      "finalPose": [
+        -149.57855869660852,
+        2.9179609450511634,
+        32.13385475123798,
+        0.0012241266821584834,
+        0.04848742662927043,
+        -3.0930107860783416
+      ]
+    }
+  },
+  "patrolLow": {
+    "tag": "speed-low",
+    "requested_mps": 0.5,
+    "duration": 323.128,
+    "samples": 3108,
+    "groups": {
+      "climb": {
+        "samples": 124,
+        "mean_mps": 0.060804136460595036,
+        "median_mps": 0.05966966259104835,
+        "min_mps": 0.000002126977209711484,
+        "max_mps": 0.17893623624303667
+      },
+      "avoidance": {
+        "samples": 0,
+        "mean_mps": null,
+        "median_mps": null,
+        "min_mps": null,
+        "max_mps": null
+      },
+      "turn": {
+        "samples": 1004,
+        "mean_mps": 0.24525281294818574,
+        "median_mps": 0.26119924905990377,
+        "min_mps": 0.018039761079536788,
+        "max_mps": 0.4173001519289828
+      },
+      "straight": {
+        "samples": 1331,
+        "mean_mps": 0.5007403495706786,
+        "median_mps": 0.509212688025366,
+        "min_mps": 0.06569432807686566,
+        "max_mps": 0.5128278763258234
+      },
+      "near_target": {
+        "samples": 649,
+        "mean_mps": 0.29006481187186717,
+        "median_mps": 0.2957158210734451,
+        "min_mps": 0.027582374934148314,
+        "max_mps": 0.5126855651962874
+      }
+    },
+    "waypoint_transitions": [
+      {
+        "time": 0,
+        "index": 0,
+        "destination": null
+      },
+      {
+        "time": 88.192,
+        "index": 1,
+        "destination": [
+          -60,
+          20
+        ]
+      },
+      {
+        "time": 167.024,
+        "index": 2,
+        "destination": [
+          -60,
+          10
+        ]
+      },
+      {
+        "time": 222.976,
+        "index": 3,
+        "destination": [
+          -30,
+          5
+        ]
+      },
+      {
+        "time": 283.816,
+        "index": 0,
+        "destination": [
+          -30,
+          20
+        ]
+      }
+    ],
+    "final_pose": [
+      -27.937623736041132,
+      11.7619160246104,
+      47.91233617677816,
+      0.0012631785816719135,
+      0.02765874253505149,
+      1.6276315723927668
+    ],
+    "minimum_lidar_m": 15.52646255493164,
+    "max_target_altitude_change": 10.92280679052513,
+    "detected": false,
+    "classification": "Analysis bins only: climb altitude<=target-1; near-target <5m; straight heading error<0.15 rad; not KR tolerance"
+  },
+  "patrolHigh": {
+    "tag": "speed-high",
+    "requested_mps": 3,
+    "duration": 263.43199999999996,
+    "samples": 2534,
+    "groups": {
+      "climb": {
+        "samples": 124,
+        "mean_mps": 0.06430406640858626,
+        "median_mps": 0.059988010086852527,
+        "min_mps": 0.0000037433253995808017,
+        "max_mps": 0.17893349811340645
+      },
+      "avoidance": {
+        "samples": 0,
+        "mean_mps": null,
+        "median_mps": null,
+        "min_mps": null,
+        "max_mps": null
+      },
+      "turn": {
+        "samples": 1038,
+        "mean_mps": 0.6354314758638853,
+        "median_mps": 0.622809548964202,
+        "min_mps": 0.005741611901855409,
+        "max_mps": 1.3524009237106316
+      },
+      "straight": {
+        "samples": 0,
+        "mean_mps": null,
+        "median_mps": null,
+        "min_mps": null,
+        "max_mps": null
+      },
+      "near_target": {
+        "samples": 1372,
+        "mean_mps": 0.16341002422903098,
+        "median_mps": 0.1283599369014199,
+        "min_mps": 0.043132273259443445,
+        "max_mps": 0.7247867898958371
+      }
+    },
+    "waypoint_transitions": [
+      {
+        "time": 0,
+        "index": 0,
+        "destination": null
+      },
+      {
+        "time": 72.904,
+        "index": 1,
+        "destination": [
+          -60,
+          20
+        ]
+      },
+      {
+        "time": 201.656,
+        "index": 2,
+        "destination": [
+          -60,
+          10
+        ]
+      }
+    ],
+    "final_pose": [
+      -60.1712044524611,
+      8.664676047861576,
+      42.386771953000796,
+      0.0011922511475339138,
+      0.006926108927662569,
+      0.4815841779271833
+    ],
+    "minimum_lidar_m": 3.3355300426483154,
+    "max_target_altitude_change": 11.141633912329034,
+    "detected": true,
+    "classification": "Analysis bins only: climb altitude<=target-1; near-target <5m; straight heading error<0.15 rad; not KR tolerance"
+  },
+  "failedStartup": {
+    "fixture": {
+      "target_mps": 3,
+      "blocked_samples": 130,
+      "collision_samples": 0,
+      "override_pitch_zero": true,
+      "override_yaw_nonzero": true,
+      "first_blocked": {
+        "time": 14.52,
+        "position": [
+          0.337649484659659,
+          0.2695225822144198,
+          7.634230969560561
+        ],
+        "speed": 5.091189121121517,
+        "blocked": true,
+        "min_range": 0.04035516455769539,
+        "input": [
+          0,
+          0
+        ],
+        "output": [
+          -0.4,
+          0
+        ],
+        "contacts": 0
+      },
+      "final": {
+        "time": 70.008,
+        "position": [
+          -0.30041431882906616,
+          -0.4436943135022051,
+          0.016824073831245547
+        ],
+        "speed": 8.945354174923331e-7,
+        "blocked": false,
+        "min_range": 12.512782096862793,
+        "input": [
+          0,
+          0
+        ],
+        "output": [
+          0,
+          0
+        ],
+        "contacts": 4
+      },
+      "max_x": 0.8257740057009677
+    },
+    "actualWorldMaximumAbsoluteRollRadians": 3.1016856412209495,
+    "actualWorldFinalPose": [
+      -2.4673889416153543,
+      -2.7428612099029124,
+      42.646734177712254,
+      -3.0063486389366676,
+      0.14347371210209672,
+      -2.4478933595475145
+    ]
+  },
+  "fixedStartup": {
+    "target_mps": 3,
+    "blocked_samples": 0,
+    "collision_samples": 0,
+    "override_pitch_zero": true,
+    "override_yaw_nonzero": true,
+    "first_blocked": null,
+    "final": {
+      "time": 70.016,
+      "position": [
+        152.2764333453712,
+        -0.13639048474861837,
+        9.936514337903393
+      ],
+      "speed": 1.269380845982759,
+      "blocked": false,
+      "min_range": null,
+      "input": [
+        0.19136407789399262,
+        0.1
+      ],
+      "output": [
+        0.19136407789399262,
+        0.1
+      ],
+      "contacts": 0
+    },
+    "max_x": 152.2764333453712
+  },
+  "probes": {
+    "startup3and3": {
+      "passed": true,
+      "lowMean": 2.7728326648451045,
+      "highMean": 2.913292598914998,
+      "samplesPerWindow": 96
+    },
+    "speed05and3": {
+      "passed": true,
+      "lowMean": 0.5110090678711724,
+      "highMean": 2.9132895985641163,
+      "samplesPerWindow": 96
+    },
+    "focusedUnitTests": {
+      "passed": 6
+    }
+  },
+  "camera": {
+    "observations": [
+      {
+        "fov": 30,
+        "sensor": {
+          "destination": null,
+          "detection_id": 0,
+          "detection_pending": false,
+          "fov": 29.999999999999996,
+          "gps": [
+            37.83581014477338,
+            -119.49115549011296,
+            86.26094813123136
+          ],
+          "guidance": null,
+          "mission": "ready",
+          "pose": [
+            -0.021559697051998228,
+            2.4598454986698925,
+            43.153126242975524,
+            0.008667784068617117,
+            0.10573063967921974,
+            -3.1312768113382132
+          ],
+          "settings": {
+            "camera_fov_degrees": 30,
+            "detection_range": 20,
+            "max_flight_minutes": 30,
+            "speed_mps": 0.5,
+            "start_position": [
+              0,
+              0
+            ]
+          },
+          "stack": [],
+          "target_altitude": 53.08661199690613,
+          "task": "patrol",
+          "task_index": 0,
+          "time": 81.57600000000001,
+          "velocity": [
+            -0.0000021255405604906574,
+            7.816464861607176e-8,
+            -3.7751609765210995e-7
+          ]
+        },
+        "image_sha256": "5788aeca3ffd28854d09f5e784f46c372a14f26e18e1ec8dd85b55edb4c6820c"
+      },
+      {
+        "fov": 80,
+        "sensor": {
+          "destination": null,
+          "detection_id": 0,
+          "detection_pending": false,
+          "fov": 80,
+          "gps": [
+            37.83581014477353,
+            -119.49115549013119,
+            86.2609478457608
+          ],
+          "guidance": null,
+          "mission": "ready",
+          "pose": [
+            -0.0215613023028709,
+            2.4598455573432148,
+            43.15312595750496,
+            0.008667803279277584,
+            0.10573063873306184,
+            -3.1312767015602763
+          ],
+          "settings": {
+            "camera_fov_degrees": 80,
+            "detection_range": 20,
+            "max_flight_minutes": 30,
+            "speed_mps": 0.5,
+            "start_position": [
+              0,
+              0
+            ]
+          },
+          "stack": [],
+          "target_altitude": 53.08661199690613,
+          "task": "patrol",
+          "task_index": 0,
+          "time": 82.328,
+          "velocity": [
+            -0.000002125540613005616,
+            7.816471099900186e-8,
+            -3.775161356801585e-7
+          ]
+        },
+        "image_sha256": "aadb79d3b7923a66795ec999c77a17075c4ea686863ce17b20b32661c7ff18cd"
+      }
+    ],
+    "poseDifference": [
+      -0.0000016052508726716042,
+      5.8673322200775146e-8,
+      -2.8547056274419447e-7,
+      1.9210660466909002e-8,
+      -9.461579020264566e-10,
+      1.0977793696298477e-7
+    ],
+    "shape": [
+      240,
+      400,
+      3
+    ],
+    "meanAbsolutePixelChange": 4.069329861111111
+  },
+  "obstacle": {
+    "main": {
+      "target_mps": 0.5,
+      "blocked_samples": 711,
+      "collision_samples": 2394,
+      "override_pitch_zero": true,
+      "override_yaw_nonzero": true,
+      "first_blocked": {
+        "time": 39.848,
+        "position": [
+          13.75463431934247,
+          -0.3700424458040019,
+          9.993013741545713
+        ],
+        "speed": 0.5206516236872847,
+        "blocked": true,
+        "min_range": 0.9978577494621277,
+        "input": [
+          -0.0003557841107993739,
+          -1
+        ],
+        "output": [
+          0.4,
+          0
+        ],
+        "contacts": 0
+      },
+      "final": {
+        "time": 70.008,
+        "position": [
+          14.592597306333086,
+          -0.23815411401532183,
+          9.997878088944976
+        ],
+        "speed": 1.6216300243318464e-8,
+        "blocked": false,
+        "min_range": null,
+        "input": [
+          -0.11089850531130763,
+          0.1
+        ],
+        "output": [
+          -0.11089850531130763,
+          0.1
+        ],
+        "contacts": 2
+      },
+      "max_x": 14.592605696800929
+    },
+    "feature05": {
+      "target_mps": 0.5,
+      "blocked_samples": 626,
+      "collision_samples": 2542,
+      "override_pitch_zero": true,
+      "override_yaw_nonzero": true,
+      "first_blocked": {
+        "time": 40.216,
+        "position": [
+          13.752750265878666,
+          -0.3781193021223766,
+          9.993223042801963
+        ],
+        "speed": 0.5107842200570778,
+        "blocked": true,
+        "min_range": 0.9996817111968994,
+        "input": [
+          -0.0003463226902651816,
+          -0.9790470749300524
+        ],
+        "output": [
+          0.4,
+          0
+        ],
+        "contacts": 0
+      },
+      "final": {
+        "time": 70,
+        "position": [
+          14.59259675955176,
+          -0.25788453911535675,
+          9.998808483172104
+        ],
+        "speed": 1.2950610973773706e-8,
+        "blocked": false,
+        "min_range": null,
+        "input": [
+          -0.1108889769702814,
+          0.1
+        ],
+        "output": [
+          -0.1108889769702814,
+          0.1
+        ],
+        "contacts": 2
+      },
+      "max_x": 14.592604168855122
+    },
+    "correctedFeature3": {
+      "target_mps": 3,
+      "blocked_samples": 501,
+      "collision_samples": 6,
+      "override_pitch_zero": true,
+      "override_yaw_nonzero": true,
+      "first_blocked": {
+        "time": 22.232,
+        "position": [
+          13.789041099032293,
+          0.09428998582844345,
+          9.847294110101359
+        ],
+        "speed": 2.691888095837999,
+        "blocked": true,
+        "min_range": 0.9915376305580139,
+        "input": [
+          -0.0015347042163022786,
+          -6
+        ],
+        "output": [
+          0.4,
+          0
+        ],
+        "contacts": 0
+      },
+      "final": {
+        "time": 70.008,
+        "position": [
+          8.786934957784784,
+          7.996797687015949,
+          0.016824073828926006
+        ],
+        "speed": 8.945354206098222e-7,
+        "blocked": false,
+        "min_range": 12.519845008850098,
+        "input": [
+          0,
+          0
+        ],
+        "output": [
+          0,
+          0
+        ],
+        "contacts": 4
+      },
+      "max_x": 14.678472322112839
+    },
+    "conclusion": "Override activation preserved; physical collision prevention failed also on exact unchanged main; #96/belakons owns this limitation."
+  },
+  "detectorIntegration": {
+    "commit": "c0ad4ad0cff94a89394d23cec81dd5156e2dbffe",
+    "repair131": "858eb761737353a3f53d2cf4257ec8d700228a52",
+    "repair132": "448e15772b24aa9ba3685f4a3d07aeac35b64dac",
+    "pushedIntoPBIStack": false,
+    "unitTests": {
+      "passed": 11,
+      "adaptation": "Camera and mission stubs added only to isolated old detection unit fixture for existing #98 contract"
+    },
+    "confirm": {
+      "tag": "detection-confirm",
+      "decision": "confirm",
+      "integration_commit": "c0ad4ad0cff94a89394d23cec81dd5156e2dbffe",
+      "mission": {
+        "mission_state": "ready",
+        "status": "accepted"
+      },
+      "start": {
+        "mission_state": "ready",
+        "start_pending": true,
+        "status": "accepted"
+      },
+      "real_pending": {
+        "altitude": 43.153107424798485,
+        "current_task": "detection_hold",
+        "destination": null,
+        "detection_confidence": 0.7630327343940735,
+        "detection_id": 1,
+        "detection_location": [
+          -0.021779833536129445,
+          2.459788794629276,
+          43.153106651708676
+        ],
+        "detection_pending": true,
+        "drone_settings_error": null,
+        "heading": -3.130861176416755,
+        "is_moving": false,
+        "last_command_id": 0,
+        "last_guidance": null,
+        "mission_state": "investigating",
+        "obstacle_ahead": false,
+        "person_detected": true,
+        "position": [
+          -0.021780171722639352,
+          2.4597888025455177,
+          43.153107424798485
+        ],
+        "position_valid": true,
+        "position_wgs84": [
+          37.83581014420988,
+          -119.491155492599
+        ],
+        "reached_location": false,
+        "sim_tick": 195,
+        "task_stack": [],
+        "task_stack_depth": 0
+      },
+      "hold_5s": {
+        "start": {
+          "destination": null,
+          "detection_id": 1,
+          "detection_pending": true,
+          "fov": 80,
+          "gps": [
+            37.835810144209866,
+            -119.49115549260092,
+            86.26092970591446
+          ],
+          "guidance": null,
+          "mission": "investigating",
+          "pose": [
+            -0.021780341980047524,
+            2.4597888053394854,
+            43.15310781765863,
+            0.008740488574324759,
+            0.10577807673762601,
+            -3.130861164726828
+          ],
+          "settings": {
+            "camera_fov_degrees": 80,
+            "detection_range": 20,
+            "max_flight_minutes": 30,
+            "speed_mps": 0.5,
+            "start_position": [
+              0,
+              0
+            ]
+          },
+          "stack": [],
+          "target_altitude": 53.086593162803325,
+          "task": "patrol",
+          "task_index": 0,
+          "time": 1.576,
+          "velocity": [
+            -0.000010556210141339815,
+            2.1149124240041164e-7,
+            0.00002448340303603579
+          ]
+        },
+        "end": {
+          "destination": null,
+          "detection_id": 1,
+          "detection_pending": true,
+          "fov": 80,
+          "gps": [
+            37.83581063554575,
+            -119.49116011604556,
+            89.02603608537774
+          ],
+          "guidance": null,
+          "mission": "investigating",
+          "pose": [
+            -0.42725069721927866,
+            2.5251744855195284,
+            45.918214197121905,
+            0.0013162623197418555,
+            0.003636686058185185,
+            3.1026080015103115
+          ],
+          "settings": {
+            "camera_fov_degrees": 80,
+            "detection_range": 20,
+            "max_flight_minutes": 30,
+            "speed_mps": 0.5,
+            "start_position": [
+              0,
+              0
+            ]
+          },
+          "stack": [],
+          "target_altitude": 53.015859309417394,
+          "task": "patrol",
+          "task_index": 0,
+          "time": 6.5920000000000005,
+          "velocity": [
+            -0.06064630427046406,
+            0.0207043759662252,
+            0.9221731652865662
+          ]
+        },
+        "horizontal_drift_m": 0.41070852943472597,
+        "same_id": true
+      },
+      "interrupt_while_pending": {
+        "http": 409,
+        "body": {
+          "error": "Wait for the active interrupt or detection decision before sending another interrupt.",
+          "status": "rejected"
+        }
+      },
+      "actual_alert_visible": true,
+      "after_decision": {
+        "altitude": 51.39467893362144,
+        "current_task": "found_hold",
+        "destination": null,
+        "detection_confidence": 0.7630327343940735,
+        "detection_id": 1,
+        "detection_location": [
+          -0.021779833536129445,
+          2.459788794629276,
+          43.153106651708676
+        ],
+        "detection_pending": false,
+        "drone_settings_error": null,
+        "heading": 3.100539320304198,
+        "is_moving": false,
+        "last_command_id": 1,
+        "last_guidance": {
+          "command_id": 1,
+          "message": "Person confirmed. Mission marked found.",
+          "outcome": "plan_updated",
+          "status": "processed",
+          "type": "confirm_detection"
+        },
+        "mission_state": "found",
+        "obstacle_ahead": false,
+        "person_detected": true,
+        "position": [
+          -0.7439115292509086,
+          2.6487615993246436,
+          51.39467893362144
+        ],
+        "position_valid": true,
+        "position_wgs84": [
+          37.83581167230425,
+          -119.4911637487989
+        ],
+        "reached_location": false,
+        "sim_tick": 1531,
+        "task_stack": [],
+        "task_stack_depth": 0
+      },
+      "after_6s": {
+        "altitude": 53.31622506472011,
+        "current_task": "found_hold",
+        "destination": null,
+        "detection_confidence": 0.7630327343940735,
+        "detection_id": 1,
+        "detection_location": [
+          -0.021779833536129445,
+          2.459788794629276,
+          43.153106651708676
+        ],
+        "detection_pending": false,
+        "drone_settings_error": null,
+        "heading": 3.1011567816151318,
+        "is_moving": false,
+        "last_command_id": 1,
+        "last_guidance": {
+          "command_id": 1,
+          "message": "Person confirmed. Mission marked found.",
+          "outcome": "plan_updated",
+          "status": "processed",
+          "type": "confirm_detection"
+        },
+        "mission_state": "found",
+        "obstacle_ahead": false,
+        "person_detected": true,
+        "position": [
+          -1.0527608552365564,
+          2.774887196253985,
+          53.31622506472011
+        ],
+        "position_valid": true,
+        "position_wgs84": [
+          37.83581273379785,
+          -119.49116729363114
+        ],
+        "reached_location": false,
+        "sim_tick": 2290,
+        "task_stack": [],
+        "task_stack_depth": 0
+      },
+      "page_errors": [],
+      "status": "passed"
+    },
+    "reject": {
+      "tag": "detection-reject",
+      "decision": "reject",
+      "integration_commit": "c0ad4ad0cff94a89394d23cec81dd5156e2dbffe",
+      "mission": {
+        "mission_state": "ready",
+        "status": "accepted"
+      },
+      "start": {
+        "mission_state": "ready",
+        "start_pending": true,
+        "status": "accepted"
+      },
+      "real_pending": {
+        "altitude": 43.15310902150279,
+        "current_task": "detection_hold",
+        "destination": null,
+        "detection_confidence": 0.7630327343940735,
+        "detection_id": 1,
+        "detection_location": [
+          -0.021780769689939916,
+          2.4597888137213886,
+          43.15310881823029
+        ],
+        "detection_pending": true,
+        "drone_settings_error": null,
+        "heading": -3.130861129067225,
+        "is_moving": false,
+        "last_command_id": 0,
+        "last_guidance": null,
+        "mission_state": "investigating",
+        "obstacle_ahead": false,
+        "person_detected": true,
+        "position": [
+          -0.021780857059638947,
+          2.4597888165153563,
+          43.15310902150279
+        ],
+        "position_valid": true,
+        "position_wgs84": [
+          37.83581014420983,
+          -119.4911554926068
+        ],
+        "reached_location": false,
+        "sim_tick": 203,
+        "task_stack": [],
+        "task_stack_depth": 0
+      },
+      "hold_5s": {
+        "start": {
+          "destination": null,
+          "detection_id": 1,
+          "detection_pending": true,
+          "fov": 80,
+          "gps": [
+            37.835810144209795,
+            -119.49115549261282,
+            86.26093214964384
+          ],
+          "guidance": null,
+          "mission": "investigating",
+          "pose": [
+            -0.0217813880299218,
+            2.459788825828582,
+            43.153110261388,
+            0.00874049710302403,
+            0.10578469694123084,
+            -3.1308610924252815
+          ],
+          "settings": {
+            "camera_fov_degrees": 80,
+            "detection_range": 20,
+            "max_flight_minutes": 30,
+            "speed_mps": 0.5,
+            "start_position": [
+              0,
+              0
+            ]
+          },
+          "stack": [],
+          "target_altitude": 53.086593162803325,
+          "task": "patrol",
+          "task_index": 0,
+          "time": 1.672,
+          "velocity": [
+            -0.000011075638396745362,
+            2.2022464044783394e-7,
+            0.000025985669961047207
+          ]
+        },
+        "end": {
+          "destination": null,
+          "detection_id": 1,
+          "detection_pending": true,
+          "fov": 80,
+          "gps": [
+            37.835810657743394,
+            -119.4911602050419,
+            89.14504995995492
+          ],
+          "guidance": null,
+          "mission": "investigating",
+          "pose": [
+            -0.4350178336026147,
+            2.5278469095937908,
+            46.03722807169908,
+            0.0013162748397458146,
+            0.003636838891424653,
+            3.1023866390385377
+          ],
+          "settings": {
+            "camera_fov_degrees": 80,
+            "detection_range": 20,
+            "max_flight_minutes": 30,
+            "speed_mps": 0.5,
+            "start_position": [
+              0,
+              0
+            ]
+          },
+          "stack": [],
+          "target_altitude": 53.01454080658872,
+          "task": "patrol",
+          "task_index": 0,
+          "time": 6.72,
+          "velocity": [
+            -0.060087209179516245,
+            0.020813123925841684,
+            0.9267796841884419
+          ]
+        },
+        "horizontal_drift_m": 0.4188033699904352,
+        "same_id": true
+      },
+      "interrupt_while_pending": {
+        "http": 409,
+        "body": {
+          "error": "Wait for the active interrupt or detection decision before sending another interrupt.",
+          "status": "rejected"
+        }
+      },
+      "actual_alert_visible": true,
+      "after_decision": {
+        "altitude": 51.97539921588322,
+        "current_task": "patrol",
+        "destination": [
+          -30,
+          20
+        ],
+        "detection_confidence": 0.7630327343940735,
+        "detection_id": 1,
+        "detection_location": [
+          -0.021780769689939916,
+          2.4597888137213886,
+          43.15310881823029
+        ],
+        "detection_pending": false,
+        "drone_settings_error": null,
+        "heading": 3.100588057233042,
+        "is_moving": false,
+        "last_command_id": 1,
+        "last_guidance": {
+          "command_id": 1,
+          "message": "Detection rejected. Search resumed.",
+          "outcome": "plan_updated",
+          "status": "processed",
+          "type": "reject_detection"
+        },
+        "mission_state": "searching",
+        "obstacle_ahead": false,
+        "person_detected": false,
+        "position": [
+          -0.7761419570888393,
+          2.6619001631624997,
+          51.97539921588322
+        ],
+        "position_valid": true,
+        "position_wgs84": [
+          37.83581178286674,
+          -119.49116411871799
+        ],
+        "reached_location": false,
+        "sim_tick": 1605,
+        "task_stack": [],
+        "task_stack_depth": 0
+      },
+      "after_6s": {
+        "altitude": 53.19315769933801,
+        "current_task": "patrol",
+        "destination": [
+          -30,
+          20
+        ],
+        "detection_confidence": 0.7630327343940735,
+        "detection_id": 1,
+        "detection_location": [
+          -0.021780769689939916,
+          2.4597888137213886,
+          43.15310881823029
+        ],
+        "detection_pending": false,
+        "drone_settings_error": null,
+        "heading": 2.952518289672318,
+        "is_moving": false,
+        "last_command_id": 1,
+        "last_guidance": {
+          "command_id": 1,
+          "message": "Detection rejected. Search resumed.",
+          "outcome": "plan_updated",
+          "status": "processed",
+          "type": "reject_detection"
+        },
+        "mission_state": "searching",
+        "obstacle_ahead": false,
+        "person_detected": false,
+        "position": [
+          -1.829414829669986,
+          2.8806463996879756,
+          53.19315769933801
+        ],
+        "position_valid": true,
+        "position_wgs84": [
+          37.83581349948307,
+          -119.49117614365713
+        ],
+        "reached_location": false,
+        "sim_tick": 2362,
+        "task_stack": [],
+        "task_stack_depth": 0
+      },
+      "status": "blocked_or_failed",
+      "error": "TimeoutError('timed out')"
+    },
+    "retryGuidance": {
+      "before": {
+        "altitude": 43.590203800138575,
+        "current_task": "patrol",
+        "destination": [
+          -60,
+          20
+        ],
+        "detection_confidence": null,
+        "detection_id": 1,
+        "detection_location": [
+          -0.021780769689939916,
+          2.4597888137213886,
+          43.15310881823029
+        ],
+        "detection_pending": false,
+        "drone_settings_error": null,
+        "heading": -2.9919513611365187,
+        "is_moving": false,
+        "last_command_id": 1,
+        "last_guidance": {
+          "command_id": 1,
+          "message": "Detection rejected. Search resumed.",
+          "outcome": "plan_updated",
+          "status": "processed",
+          "type": "reject_detection"
+        },
+        "mission_state": "searching",
+        "obstacle_ahead": false,
+        "person_detected": false,
+        "position": [
+          -52.539860263932496,
+          21.681250184308738,
+          43.590203800138575
+        ],
+        "position_valid": true,
+        "position_wgs84": [
+          37.83597060404569,
+          -119.49175759813356
+        ],
+        "reached_location": false,
+        "sim_tick": 17890,
+        "task_stack": [],
+        "task_stack_depth": 0
+      },
+      "saved_task_index": 1,
+      "received": {
+        "command_id": 2,
+        "status": "accepted"
+      },
+      "during": {
+        "altitude": 43.53056823527363,
+        "current_task": "investigate",
+        "destination": [
+          -10,
+          10
+        ],
+        "detection_confidence": null,
+        "detection_id": 1,
+        "detection_location": [
+          -0.021780769689939916,
+          2.4597888137213886,
+          43.15310881823029
+        ],
+        "detection_pending": false,
+        "drone_settings_error": null,
+        "heading": -2.6735616803030364,
+        "is_moving": false,
+        "last_command_id": 2,
+        "last_guidance": {
+          "command_id": 2,
+          "message": "Investigating (-10, 10), radius 5 m, up to 3 s. Search paused.",
+          "outcome": "plan_updated",
+          "status": "processed",
+          "type": "investigate"
+        },
+        "mission_state": "investigating",
+        "obstacle_ahead": false,
+        "person_detected": false,
+        "position": [
+          -53.209610479476396,
+          21.612734547350556,
+          43.53056823527363
+        ],
+        "position_valid": true,
+        "position_wgs84": [
+          37.835969826104986,
+          -119.49176518159706
+        ],
+        "reached_location": false,
+        "sim_tick": 18257,
+        "task_stack": [
+          "patrol"
+        ],
+        "task_stack_depth": 1
+      },
+      "resumed": {
+        "altitude": 43.53178380088378,
+        "current_task": "patrol",
+        "destination": [
+          -10,
+          10
+        ],
+        "detection_confidence": null,
+        "detection_id": 1,
+        "detection_location": [
+          -0.021780769689939916,
+          2.4597888137213886,
+          43.15310881823029
+        ],
+        "detection_pending": false,
+        "drone_settings_error": null,
+        "heading": -2.6569862282236545,
+        "is_moving": false,
+        "last_command_id": 2,
+        "last_guidance": {
+          "command_id": 2,
+          "message": "Investigating (-10, 10), radius 5 m, up to 3 s. Search paused.",
+          "outcome": "plan_updated",
+          "status": "processed",
+          "type": "investigate"
+        },
+        "mission_state": "searching",
+        "obstacle_ahead": false,
+        "person_detected": false,
+        "position": [
+          -53.21677142934641,
+          21.612252546474338,
+          43.53178380088378
+        ],
+        "position_valid": true,
+        "position_wgs84": [
+          37.835969820043516,
+          -119.49176526275517
+        ],
+        "reached_location": false,
+        "sim_tick": 18270,
+        "task_stack": [],
+        "task_stack_depth": 0
+      },
+      "progress_preserved": true,
+      "seen_before": 37,
+      "seen_after": 38,
+      "resumed_task_index": 1,
+      "status": "passed"
+    },
+    "conclusion": "Actual model alerts, decisions, task suspension, observed ID suppression and progress resume verified. Exact near-position hold/full #70 remain owner review; Reject browser-error assertion not reached after coverage timeout; retry guidance/progress passed."
+  },
+  "rawFlightSha256": {
+    "speed-low/flight.jsonl": "747659896b11d3c6d16dc689c8edfe9068a9b1a2801b584631b8cb635f5f4eca",
+    "speed-high/flight.jsonl": "2b6fed5c822ef94b143f3b6f5f831d08f38355123be0cec95009ba9eb2d805e6",
+    "transit-low/flight.jsonl": "d17aac0bef66b7b15d312c88643ab631d2ea26233f99e63fd379c1cab7cba876",
+    "transit-high/flight.jsonl": "b72191a061d8499000f6d0e3d7fde8b02717e7c4b3ac059c335b6d262d560396",
+    "aligned-startup/flight.jsonl": "3a1c45c58c7b445b690e8592536aa5507a74f48bb9eb4a88df592177980b9264",
+    "aligned-startup-fixed/flight.jsonl": "41363ba8804ff574a1a205f2b51416bd33dadefd13fd0fec23416c07b8695b24"
+  },
+  "speedConclusion": "Acceptable for #98 measurable-configurability criterion after startup fix; #96 collision prevention still fails.",
+  "cleanup": "PID18576 absent on recovery; no Webots processes remained after owned test cleanup."
+}

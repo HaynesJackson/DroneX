@@ -1,6 +1,7 @@
 from controller import Robot
 from mission_config import MissionConfig
 from mission_start import MissionStart
+from drone_characteristics import limit_forward_pitch, apply_camera_fov
 
 from drone_state import DroneState, MissionState # Drone state PR4
 from obstacle_avoidance import ObstacleAvoider
@@ -54,6 +55,7 @@ class Mavic(Robot):
         # Get and enable devices.
         self.camera = self.getDevice("camera")
         self.camera.enable(self.time_step)
+        self.camera_fov_limits = (self.camera.getMinFov(), self.camera.getMaxFov())
         self.imu = self.getDevice("inertial unit")
         self.imu.enable(self.time_step)
         self.gps = self.getDevice("gps")
@@ -220,6 +222,13 @@ class Mavic(Robot):
 
         yaw = self.MAX_YAW_DISTURBANCE * angle_left / (2 * np.pi)
         pitch = clamp(np.log10(max(abs(angle_left), 1e-6)), self.MAX_PITCH_DISTURBANCE, 0.1)
+        # Use measured world velocity projected onto the drone's forward axis.
+        velocity = self.gps.getSpeedVector()
+        if all(np.isfinite(v) for v in velocity[:2]):
+            forward_speed = velocity[0] * np.cos(self.current_pose[5]) + velocity[1] * np.sin(self.current_pose[5])
+            settings = self.mission.to_dict()["drone"]
+            pitch = limit_forward_pitch(pitch, forward_speed, settings["speed_mps"])
+        self.state.destination = list(target_xy)
         return yaw, pitch, arrived
 
     def steer_search_toward(self, target_xy):
@@ -298,6 +307,11 @@ class Mavic(Robot):
 
             # Consume pending_command from FLASK
             with self.mission_start.lock:
+                try:
+                    apply_camera_fov(self.camera, self.mission.to_dict()["drone"]["camera_fov_degrees"])
+                    self.state.drone_settings_error = None
+                except ValueError as error:
+                    self.state.drone_settings_error = str(error)
                 self.mission_start.consume(self)
                 active = self.state.mission_state.value not in ('idle', 'ready', 'ended')
                 if self.pending_command is not None:

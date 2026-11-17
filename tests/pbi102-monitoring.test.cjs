@@ -39,10 +39,21 @@ test('map moves only its own marker and removes it when stale or unavailable', a
     let added = 0, removed = 0, moved = null;
     const map = {setView() {return this;}, removeLayer() {removed++;}, remove() {}};
     const marker = {bindTooltip() {return this;}, addTo() {added++; return this;}, setLatLng(p) {moved = p;}};
+
     const {registrations} = loadUI({
-        L: {map: () => map, tileLayer: () => ({addTo() {}}), circleMarker: () => marker},
+        L: {
+            map: () => map,
+            tileLayer: () => ({addTo() {}}),
+            circleMarker: () => marker
+        },
+        DroneXGrid: {
+            mount: async () => ({
+                destroy() {}
+            })
+        },
         fetch: async () => ({ok: false})
     });
+
     const component = registrations.mapComponent(); component.$refs = {mapContainer: {}};
     await component.initMap();
     const detail = {connected: true, telemetry: {position_valid: true, position_wgs84: [37, -119]}};
