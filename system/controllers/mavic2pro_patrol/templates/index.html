@@ -1617,6 +1617,17 @@
                         <p>State: <span x-text="telemetry?.mission_state || 'Unavailable'"></span></p>
                         <p x-show="telemetry?.drone_settings_error" x-text="telemetry?.drone_settings_error" class="text-red-300"></p>
                         <p>Task: <span x-text="telemetry?.current_task || 'None reported'"></span></p>
+                        <!-- PBI #146: Battery level display -->
+                        <p>Battery:
+                            <span x-text="telemetry?.battery_level != null
+                                ? Math.round(telemetry.battery_level) + '%'
+                                : 'Unavailable'">
+                            </span>
+                        </p>
+                        <p x-show="telemetry?.battery_level != null && telemetry.battery_level <= 20"
+                            class="text-red-400 font-semibold">
+                            Warning: Battery low! Drone returing to launch.
+                        </p>
                         <p>Destination (local m): <span x-text="formatPosition(telemetry?.destination)"></span></p>
                         <p x-show="!telemetry?.position_wgs84" class="text-yellow-300">Geographical position unavailable.</p>
                         <p>Area coverage: <span x-text="missionState !== 'idle' && coveragePercent !== null ? coveragePercent.toFixed(1) + '%' : 'Unavailable'"></span></p>
