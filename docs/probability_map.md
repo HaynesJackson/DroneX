@@ -27,6 +27,19 @@
 ## Display
 Each nonzero-probability cell is converted into a latitude/longitude rectangle (pyproj) for the frontend to draw on Leaflet.
 
+### Plausible search area on the UI map (PBI #144)
+The plausible search area is every cell with probability > 0. The Operator UI shows it on the 10 m grid overlay (`static/grid-overlay.js`):
+
+- Cells with zero probability are shaded dark red.
+- Plausible cells are shaded on a gradient from red (lowest) through yellow to green (highest). The color uses `probability / highest probability`, so the most likely cell is always full green.
+- Searched (completed) cells turn the same dark red, since they have no search probability left.
+- A purple outline follows the outer edge of the plausible cells. Zero cells fully enclosed by the area (such as a lake) are not outlined; they just show dark red. It is built from the same `corners_wgs84` as `GET /grid_cells`, so it lines up with the terrain and the grid.
+- The outline sits in its own Leaflet pane with pointer events turned off, so cell selection and guidance clicks still reach the cells. It stays visible when the grid is hidden; the shading hides with the grid.
+- Selected, investigating, target, excluded and prioritized cell styles take priority over the probability shading.
+- A legend appears under the map while an area is shown.
+
+When to update: the UI fetches `GET /probability_map` right after `POST /mission` is accepted. The 5 s `GET /mission` poll also refetches when the accepted mission changes (for example, another browser submitted one), and clears the overlay when the state is `idle`. Each fetch replaces the previous area, so no boundary from an earlier mission stays on the map.
+
 ## Cell center waypoints
 After the first valid probability map is built, the system calculates one center point for every terrain cell, including cells that are unreachable or water. It keeps two row-major matrices with the same indices as `labels` and `probabilities`:
 

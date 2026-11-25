@@ -495,7 +495,8 @@
 
             <!-- Center panel - Map -->
             <div class="dx-map h-full">
-                <div x-data="mapComponent" x-init="initMap()" @dronex-telemetry.window="updateDrone($event.detail)" class="w-full h-full flex flex-col">
+                <div x-data="mapComponent" x-init="initMap()" @dronex-telemetry.window="updateDrone($event.detail)"
+                     @dronex-search-area.window="plausibleAreaShown = !!$event.detail?.probabilities" class="w-full h-full flex flex-col">
                     <!-- Map Container -->
                     <div x-ref="mapContainer" class="w-full flex-1 min-h-0"></div>
 
@@ -504,7 +505,11 @@
                         <button @click="resetView()" class="px-3 py-1 bg-blue-500 text-white rounded">
                             Reset View
                         </button>
-
+                        <div class="dx-grid-key dx-area-key" x-show="plausibleAreaShown">
+                            <span><i class="dx-swatch dx-plausible"></i>Search area boundary</span>
+                            <span>Low <i class="dx-prob-ramp"></i> High probability</span>
+                            <span><i class="dx-swatch dx-outside"></i>Zero probability or searched</span>
+                        </div>
                     </div>
                 </div>
         <!-- Existing Drone Telemetry -->
@@ -596,6 +601,8 @@
                             searchableCellKeys: null,
                             searchableCellsBusy: false,
                             searchableCellAttemptAt: 0,
+                            plausibleAreaKey: null,
+                            plausibleAreaSeq: 0,
 
                             init() {
                                 this.updateTime();
@@ -803,10 +810,32 @@
                                         if (this.missionDefaults) this.refreshScenarios();
                                         if (this.missionState !== 'idle' && !this.searchBounds) this.fetchSearchBounds();
                                         if (this.missionState === 'idle') this.searchBounds = null;
+                                        // Redraw the plausible area if another submit changed the mission.
+                                        const areaKey = this.missionState === 'idle' ? null : JSON.stringify(data.mission);
+                                        if (areaKey !== this.plausibleAreaKey) {
+                                            this.plausibleAreaKey = areaKey;
+                                            this.refreshPlausibleArea();
+                                        }
                                     }
                                 } catch (error) {
                                     console.error('Failed to fetch mission state:', error);
                                 }
+                            },
+
+                            // PBI #144: send the accepted probability map to the grid overlay.
+                            async refreshPlausibleArea() {
+                                const seq = ++this.plausibleAreaSeq;
+                                let probabilities = null;
+                                try {
+                                    if (this.plausibleAreaKey !== null) {
+                                        const response = await fetch('/probability_map', {cache: 'no-store'});
+                                        if (response.ok) probabilities = (await response.json()).probabilities || null;
+                                    }
+                                } catch (error) {
+                                    console.warn('Plausible search area unavailable:', error);
+                                }
+                                if (seq !== this.plausibleAreaSeq) return;   // a newer request won
+                                this.$dispatch('dronex-search-area', {probabilities});
                             },
 
                             async fetchSearchBounds() {
@@ -1504,6 +1533,7 @@
                                         this.missionState = data.mission_state;
                                         this.searchBounds = null;
                                         this.fetchSearchBounds();
+                                        this.plausibleAreaKey = 'accepted';   // replaced below by the mission JSON
 
                                         // Fetch the full mission to determine applied defaults
                                         const missionResponse = await fetch('/mission');
@@ -1511,7 +1541,9 @@
                                             const missionData = await missionResponse.json();
                                             this.acceptedMission = missionData.mission;
                                             this.appliedDefaults = this.findAppliedDefaults(payload, missionData.mission);
+                                            this.plausibleAreaKey = JSON.stringify(missionData.mission);
                                         }
+                                        this.refreshPlausibleArea();
 
                                         // Switch to search areas panel after successful submission
                                         setTimeout(() => {
@@ -1546,6 +1578,8 @@
                             let gridOverlayPromise = null;
 
                             return {
+                                plausibleAreaShown: false,
+
                                 async initMap() {
                                     map = L.map(this.$refs.mapContainer).setView([0, 0], 2);
                                     gridOverlayPromise = window.DroneXGrid.mount(map);

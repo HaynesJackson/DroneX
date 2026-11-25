@@ -8,7 +8,76 @@
   const targetStyle = { color: '#1d4ed8', weight: 2, opacity: 1, fillColor: '#3b82f6', fillOpacity: 0.25 };
   const priorityStyle = { color: '#d97706', weight: 1.8, opacity: 1, fillColor: '#f59e0b', fillOpacity: 0.24 };
   const excludedStyle = { color: '#dc2626', weight: 1.8, opacity: 1, fillColor: '#ef4444', fillOpacity: 0.24 };
-  const completedStyle = { color: '#64748b', weight: 0.55, opacity: 0.5, fillColor: '#64748b', fillOpacity: 0.04 };
+  // Searched cells have no probability left, so they share the zero-probability red.
+  const completedStyle = { color: '#7f1d1d', weight: 0.5, opacity: 0.5, fillColor: '#7f1d1d', fillOpacity: 0.45 };
+  // PBI #144: zero-probability cells are dark red; plausible cells shade from red (low) to green (high).
+  const outsideStyle = { color: '#7f1d1d', weight: 0.5, opacity: 0.5, fillColor: '#7f1d1d', fillOpacity: 0.45 };
+  const areaOutlineStyle = { color: '#7c3aed', weight: 3, opacity: 0.95, interactive: false };
+
+  // ratio = probability / highest probability, in (0, 1]. Hue 0 = red, 120 = green.
+  function probabilityStyle(ratio) {
+    const hue = Math.round(120 * Math.min(Math.max(ratio, 0), 1));
+    const fill = 'hsl(' + hue + ', 85%, 45%)';
+    return { color: fill, weight: 0.6, opacity: 0.7, fillColor: fill, fillOpacity: 0.35 };
+  }
+
+  // Set of "row:col" keys with probability > 0, or null if the grid shape is wrong.
+  function plausibleKeys(probabilities, rows, cols) {
+    if (!Array.isArray(probabilities) || probabilities.length !== rows) return null;
+    const keys = new Set();
+    for (let row = 0; row < rows; row++) {
+      const values = probabilities[row];
+      if (!Array.isArray(values) || values.length !== cols) return null;
+      for (let col = 0; col < cols; col++) {
+        if (Number.isFinite(values[col]) && values[col] > 0) keys.add(row + ':' + col);
+      }
+    }
+    return keys;
+  }
+
+  // Plausible cells plus zero cells fully enclosed by them (e.g. a lake), so the outline skips holes.
+  function withHolesFilled(keys, rows, cols) {
+    const outside = new Set();
+    const queue = [];
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const id = row + ':' + col;
+        if ((row === 0 || col === 0 || row === rows - 1 || col === cols - 1) && !keys.has(id)) {
+          outside.add(id); queue.push([row, col]);
+        }
+      }
+    }
+    while (queue.length) {
+      const [row, col] = queue.pop();
+      for (const [r, c] of [[row - 1, col], [row + 1, col], [row, col - 1], [row, col + 1]]) {
+        const id = r + ':' + c;
+        if (r < 0 || c < 0 || r >= rows || c >= cols || keys.has(id) || outside.has(id)) continue;
+        outside.add(id); queue.push([r, c]);
+      }
+    }
+    const filled = new Set();
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        if (!outside.has(row + ':' + col)) filled.add(row + ':' + col);
+      }
+    }
+    return filled;
+  }
+
+  // Edges between plausible and non-plausible cells. corners = [SW, SE, NE, NW] (row 0 = south).
+  function boundarySegments(keys, cornersFor) {
+    const segments = [];
+    for (const id of keys) {
+      const [row, col] = id.split(':').map(Number);
+      const c = cornersFor(row, col);
+      if (!c) continue;
+      if (!keys.has((row - 1) + ':' + col)) segments.push([c[0], c[1]]);
+      if (!keys.has(row + ':' + (col + 1))) segments.push([c[1], c[2]]);
+      if (!keys.has((row + 1) + ':' + col)) segments.push([c[2], c[3]]);
+      if (!keys.has(row + ':' + (col - 1))) segments.push([c[3], c[0]]);
+    }
+    return segments;
+  }
 
   async function mount(map) {
     const group = L.layerGroup().addTo(map);
@@ -25,6 +94,14 @@
     let visible = true;
     let geometry = null;
     let destroyed = false;
+    let plausible = null;          // null = no accepted mission, so no probability shading
+    let latestProbabilities = null;
+    let maxProbability = 1;
+    // Own pane above the cells; pointer-events off so clicks reach the cells below.
+    const areaPane = map.createPane('dronexSearchArea');
+    areaPane.style.zIndex = 450;
+    areaPane.style.pointerEvents = 'none';
+    const areaLayer = L.layerGroup().addTo(map);
 
     const key = (row, col) => row + ':' + col;
     function cellAt(center) {
@@ -42,8 +119,34 @@
       if (excluded.has(id)) return excludedStyle;
       if (priorityOrder.has(id)) return priorityStyle;
       if (completed.has(id)) return completedStyle;
+      if (plausible) {
+        if (!plausible.has(id)) return outsideStyle;
+        const [row, col] = id.split(':').map(Number);
+        return probabilityStyle(latestProbabilities[row][col] / maxProbability);
+      }
       return normal;
     }
+    function setPlausibleArea(probabilities) {
+      latestProbabilities = probabilities || null;
+      if (!geometry || !cells.size) return;   // applied once the grid finishes loading
+      plausible = probabilities
+        ? plausibleKeys(probabilities, geometry.num_rows, geometry.num_cols) : null;
+      if (probabilities && !plausible) console.warn('Probability map does not match the grid.');
+      maxProbability = plausible
+        ? probabilities.flat().reduce((max, p) => Number.isFinite(p) && p > max ? p : max, 0) : 1;
+      areaLayer.clearLayers();
+      if (plausible && plausible.size) {
+        const segments = boundarySegments(
+          withHolesFilled(plausible, geometry.num_rows, geometry.num_cols),
+          (row, col) => cells.get(key(row, col))?.cell.corners_wgs84);
+        L.polyline(segments, {...areaOutlineStyle, pane: 'dronexSearchArea'}).addTo(areaLayer);
+      }
+      for (const [id, cell] of cells) cell.polygon.setStyle(styleFor(id));
+    }
+    function onSearchArea(event) {
+      setPlausibleArea(event.detail?.probabilities);
+    }
+    root.addEventListener('dronex-search-area', onSearchArea);
     function drawStyles(previousSelection, previousInvestigation) {
       const affected = new Set([previousSelection, previousInvestigation, selected, investigating]);
       for (const id of affected) {
@@ -157,6 +260,7 @@
       }
       guidanceSignature = '';
       updateGuidance(latestGuidanceState);
+      setPlausibleArea(latestProbabilities);
       root.dispatchEvent(new CustomEvent('dronex-grid-ready', {
         detail:{rows:geometry.num_rows,cols:geometry.num_cols,size:geometry.cell_size}
       }));
@@ -167,8 +271,14 @@
     }
     return {
       getSelectedCell: () => selected && cells.get(selected)?.cell,
-      destroy() { destroyed = true; root.removeEventListener('dronex-telemetry', onTelemetry); group.remove();control.remove(); }
+      destroy() {
+        destroyed = true;
+        root.removeEventListener('dronex-telemetry', onTelemetry);
+        root.removeEventListener('dronex-search-area', onSearchArea);
+        group.remove(); areaLayer.remove(); control.remove();
+      }
     };
   }
-  root.DroneXGrid = {mount};
-})(window);
+  root.DroneXGrid = {mount, plausibleKeys, withHolesFilled, boundarySegments, probabilityStyle};
+  if (typeof module !== 'undefined') module.exports = root.DroneXGrid;
+})(globalThis);
