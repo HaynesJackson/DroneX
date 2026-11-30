@@ -131,6 +131,14 @@ in Webots meters. `terrain_outline` contains four [latitude, longitude] corners
 for the UI map. Missing, invalid, or outdated map metadata returns 503 with an
 `error` message; reload Webots to regenerate it.
 
+### GET /probability_map
+
+Returns the accepted mission's probability grid: `origin_x`, `origin_y`,
+`cell_size`, `num_rows`, `num_cols`, and `probabilities[row][col]` (row 0 is
+south, values sum to 1). Before a valid mission is accepted it returns 404 with
+`{"status": "not_ready"}`. The Operator UI uses it to shade cells by probability
+(zero-probability cells dark red) and outline the plausible search area (see `docs/probability_map.md`).
+
 ### GET /cell_waypoints
 
 Returns one center point for every probability grid cell after a valid mission
