@@ -30,15 +30,14 @@ Each nonzero-probability cell is converted into a latitude/longitude rectangle (
 ### Plausible search area on the UI map (PBI #144)
 The plausible search area is every cell with probability > 0. The Operator UI shows it on the 10 m grid overlay (`static/grid-overlay.js`):
 
-- Cells with zero probability are shaded dark red.
-- Plausible cells are shaded on a gradient from red (lowest) through yellow to green (highest). The color uses `probability / highest probability`, so the most likely cell is always full green.
-- Searched (completed) cells turn the same dark red, since they have no search probability left.
-- A purple outline follows the outer edge of the plausible cells. Zero cells fully enclosed by the area (such as a lake) are not outlined; they just show dark red. It is built from the same `corners_wgs84` as `GET /grid_cells`, so it lines up with the terrain and the grid.
+- Uncompleted searchable cells are shaded from yellow (lowest remaining likelihood) to red (highest). The UI divides each cell's probability by the sum of probabilities for all remaining searchable cells, then maps the minimum and maximum normalized values to yellow and red.
+- When controller state reports a cell completed, that cell turns green and is removed from the remaining total and the yellow-to-red scale is recalculated for the cells still searchable.
+- Excluded cells are omitted from the remaining total (not factored into the red-yellow scale) and have a distinct red color and outline. Blocked cells are omitted from the total, and display a red X. Cells with zero probability (outside the searh area and inaccessible like water) are grey.
+- A purple outline follows the outer edge of the plausible cells. Zero cells fully enclosed by the area (such as a lake) are not outlined; they remain grey. Everything is built from the same `corners_wgs84` as `GET /grid_cells` so it lines up with the terrain and the grid.
 - The outline sits in its own Leaflet pane with pointer events turned off, so cell selection and guidance clicks still reach the cells. It stays visible when the grid is hidden; the shading hides with the grid.
-- Selected, investigating, target, excluded and prioritized cell styles take priority over the probability shading.
-- A legend appears under the map while an area is shown.
+- The legend under the map explains the likelihood scale and the other cell styles. The Leaflet `Hide heatmap` control turns probability colors off while leaving completed and other status styles visible; `Hide grid` hides all cells.
 
-When to update: the UI fetches `GET /probability_map` right after `POST /mission` is accepted. The 5 s `GET /mission` poll also refetches when the accepted mission changes (for example, another browser submitted one), and clears the overlay when the state is `idle`. Each fetch replaces the previous area, so no boundary from an earlier mission stays on the map.
+When to update: the UI fetches `GET /probability_map` right after `POST /mission` is accepted. The 5 s `GET /mission` poll also refetches when the accepted mission changes (for example, another browser submitted one), and clears the overlay when the state is `idle`. Controller `/state` telemetry supplies completed, excluded, blocked, prioritized and target cells. Whenever that progress changes, the UI recalculates the remaining total and redraws the heatmap. Each probability-map fetch replaces the previous area, so no boundary from an earlier mission stays on the map.
 
 ## Cell center waypoints
 After the first valid probability map is built, the system calculates one center point for every terrain cell, including cells that are unreachable or water. It keeps two row-major matrices with the same indices as `labels` and `probabilities`:

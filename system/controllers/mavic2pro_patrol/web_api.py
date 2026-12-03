@@ -86,6 +86,9 @@ def get_state():
     data["completed_cells"] = (
         [list(cell) for cell in sorted(plan.completed_cells)] if plan is not None else []
     )
+    data["blocked_cells"] = (
+        [list(cell) for cell in sorted(plan.blocked_cells)] if plan is not None else []
+    )
     current_cell = plan.current_cell if plan is not None else None
     data["search_target_cell"] = list(current_cell) if current_cell is not None else None
 
