@@ -8,15 +8,15 @@
   const targetStyle = { color: '#1d4ed8', weight: 2, opacity: 1, fillColor: '#3b82f6', fillOpacity: 0.25 };
   const priorityStyle = { color: '#d97706', weight: 1.8, opacity: 1, fillColor: '#f59e0b', fillOpacity: 0.24 };
   const excludedStyle = { color: '#dc2626', weight: 1.8, opacity: 1, fillColor: '#ef4444', fillOpacity: 0.24 };
-  // Searched cells have no probability left, so they share the zero-probability red.
-  const completedStyle = { color: '#7f1d1d', weight: 0.5, opacity: 0.5, fillColor: '#7f1d1d', fillOpacity: 0.45 };
-  // PBI #144: zero-probability cells are dark red; plausible cells shade from red (low) to green (high).
-  const outsideStyle = { color: '#7f1d1d', weight: 0.5, opacity: 0.5, fillColor: '#7f1d1d', fillOpacity: 0.45 };
+  const completedStyle = { color: '#15803d', weight: 1, opacity: 0.9, fillColor: '#22c55e', fillOpacity: 0.58 };
+  const blockedStyle = { color: '#334155', weight: 1.5, opacity: 0.95, dashArray: '4 2', fillColor: '#64748b', fillOpacity: 0.42 };
+  // Zero-probability cells are neutral grey, distinct from completed and blocked cells.
+  const outsideStyle = { color: '#6b7280', weight: 0.65, opacity: 0.7, fillColor: '#9ca3af', fillOpacity: 0.4 };
   const areaOutlineStyle = { color: '#7c3aed', weight: 3, opacity: 0.95, interactive: false };
 
-  // ratio = probability / highest probability, in (0, 1]. Hue 0 = red, 120 = green.
+  // ratio is min/max-scaled across the remaining cells. Hue 60 = yellow, 0 = red.
   function probabilityStyle(ratio) {
-    const hue = Math.round(120 * Math.min(Math.max(ratio, 0), 1));
+    const hue = Math.round(60 * (1 - Math.min(Math.max(ratio, 0), 1)));
     const fill = 'hsl(' + hue + ', 85%, 45%)';
     return { color: fill, weight: 0.6, opacity: 0.7, fillColor: fill, fillOpacity: 0.35 };
   }
@@ -81,6 +81,7 @@
 
   async function mount(map) {
     const group = L.layerGroup().addTo(map);
+    const blockedLayer = L.layerGroup().addTo(group);
     const canvas = L.canvas({ padding: 0.3 });
     const cells = new Map();
     let selected = null;
@@ -88,15 +89,19 @@
     let searchTarget = null;
     let priorityOrder = new Map();
     let excluded = new Set();
+    let blocked = new Set();
     let completed = new Set();
     let guidanceSignature = '';
     let latestGuidanceState = {};
     let visible = true;
+    let probabilityVisible = true;
     let geometry = null;
     let destroyed = false;
     let plausible = null;          // null = no accepted mission, so no probability shading
     let latestProbabilities = null;
-    let maxProbability = 1;
+    let remainingTotal = 0;
+    let remainingMinimum = 0;
+    let remainingMaximum = 0;
     // Own pane above the cells; pointer-events off so clicks reach the cells below.
     const areaPane = map.createPane('dronexSearchArea');
     areaPane.style.zIndex = 450;
@@ -117,14 +122,66 @@
       if (id === selected) return selectedStyle;
       if (id === searchTarget) return targetStyle;
       if (excluded.has(id)) return excludedStyle;
-      if (priorityOrder.has(id)) return priorityStyle;
+      if (blocked.has(id)) return blockedStyle;
       if (completed.has(id)) return completedStyle;
+      if (priorityOrder.has(id)) return priorityStyle;
       if (plausible) {
         if (!plausible.has(id)) return outsideStyle;
+        if (!probabilityVisible) return normal;
         const [row, col] = id.split(':').map(Number);
-        return probabilityStyle(latestProbabilities[row][col] / maxProbability);
+        const normalized = latestProbabilities[row][col] / remainingTotal;
+        const ratio = remainingMaximum === remainingMinimum ? 1
+          : (normalized - remainingMinimum) / (remainingMaximum - remainingMinimum);
+        return probabilityStyle(ratio);
       }
       return normal;
+    }
+    function drawBlockedMarkers() {
+      blockedLayer.clearLayers();
+      for (const id of blocked) {
+        const cell = cells.get(id)?.cell;
+        if (!cell || !Array.isArray(cell.corners_wgs84)) continue;
+        const corners = cell.corners_wgs84;
+        const markerStyle = {
+          color: '#ffffff', weight: 6, opacity: 0.95, lineCap: 'round',
+          interactive: false, bubblingMouseEvents: false
+        };
+        const crossStyle = {
+          ...markerStyle, color: '#dc2626', weight: 4, pane: 'overlayPane'
+        };
+        L.polyline([corners[0], corners[2]], markerStyle).addTo(blockedLayer);
+        L.polyline([corners[1], corners[3]], markerStyle).addTo(blockedLayer);
+        L.polyline([corners[0], corners[2]], crossStyle).addTo(blockedLayer);
+        L.polyline([corners[1], corners[3]], crossStyle).addTo(blockedLayer);
+      }
+    }
+    function recalculateRemainingScale() {
+      const values = [];
+      remainingTotal = 0;
+      if (!plausible || !latestProbabilities) {
+        remainingMinimum = remainingMaximum = 0;
+        return;
+      }
+      for (const id of plausible) {
+        if (completed.has(id) || excluded.has(id) || blocked.has(id)) continue;
+        const [row, col] = id.split(':').map(Number);
+        const probability = latestProbabilities[row][col];
+        if (!Number.isFinite(probability) || probability <= 0) continue;
+        values.push(probability);
+        remainingTotal += probability;
+      }
+      if (!remainingTotal || !values.length) {
+        remainingMinimum = remainingMaximum = 0;
+        return;
+      }
+      let minimum = Infinity;
+      let maximum = 0;
+      for (const probability of values) {
+        minimum = Math.min(minimum, probability);
+        maximum = Math.max(maximum, probability);
+      }
+      remainingMinimum = minimum / remainingTotal;
+      remainingMaximum = maximum / remainingTotal;
     }
     function setPlausibleArea(probabilities) {
       latestProbabilities = probabilities || null;
@@ -132,8 +189,7 @@
       plausible = probabilities
         ? plausibleKeys(probabilities, geometry.num_rows, geometry.num_cols) : null;
       if (probabilities && !plausible) console.warn('Probability map does not match the grid.');
-      maxProbability = plausible
-        ? probabilities.flat().reduce((max, p) => Number.isFinite(p) && p > max ? p : max, 0) : 1;
+      recalculateRemainingScale();
       areaLayer.clearLayers();
       if (plausible && plausible.size) {
         const segments = boundarySegments(
@@ -161,8 +217,9 @@
       const priorities = Array.isArray(state.prioritized_cells) ? state.prioritized_cells : [];
       const exclusions = Array.isArray(state.excluded_cells) ? state.excluded_cells : [];
       const completions = Array.isArray(state.completed_cells) ? state.completed_cells : [];
+      const blockedCells = Array.isArray(state.blocked_cells) ? state.blocked_cells : [];
       const target = Array.isArray(state.search_target_cell) ? key(...state.search_target_cell) : null;
-      const signature = JSON.stringify([priorities, exclusions, completions, target]);
+      const signature = JSON.stringify([priorities, exclusions, completions, blockedCells, target]);
       if (signature === guidanceSignature) return;
       guidanceSignature = signature;
       priorityOrder = new Map(priorities
@@ -171,10 +228,15 @@
       excluded = new Set(exclusions
         .filter(cell => Array.isArray(cell) && cell.length === 2)
         .map(cell => key(cell[0], cell[1])));
+      blocked = new Set(blockedCells
+        .filter(cell => Array.isArray(cell) && cell.length === 2)
+        .map(cell => key(cell[0], cell[1])));
       completed = new Set(completions
         .filter(cell => Array.isArray(cell) && cell.length === 2)
         .map(cell => key(cell[0], cell[1])));
       searchTarget = target;
+      recalculateRemainingScale();
+      drawBlockedMarkers();
       for (const [id, cell] of cells) {
         cell.polygon.setStyle(styleFor(id));
       }
@@ -222,6 +284,19 @@
           toggle.textContent = visible ? 'Hide grid' : 'Show grid';
           toggle.setAttribute('aria-pressed', String(visible));
         });
+        const heatmapToggle = document.createElement('button');
+        heatmapToggle.type = 'button';
+        heatmapToggle.className = 'dronex-grid-toggle';
+        heatmapToggle.textContent = 'Hide heatmap';
+        heatmapToggle.setAttribute('aria-label', 'Toggle probability heatmap');
+        heatmapToggle.setAttribute('aria-pressed', 'true');
+        outer.appendChild(heatmapToggle);
+        heatmapToggle.addEventListener('click', () => {
+          probabilityVisible = !probabilityVisible;
+          heatmapToggle.textContent = probabilityVisible ? 'Hide heatmap' : 'Show heatmap';
+          heatmapToggle.setAttribute('aria-pressed', String(probabilityVisible));
+          for (const [id, cell] of cells) cell.polygon.setStyle(styleFor(id));
+        });
         return outer;
       }
     });
@@ -260,6 +335,7 @@
       }
       guidanceSignature = '';
       updateGuidance(latestGuidanceState);
+      drawBlockedMarkers();
       setPlausibleArea(latestProbabilities);
       root.dispatchEvent(new CustomEvent('dronex-grid-ready', {
         detail:{rows:geometry.num_rows,cols:geometry.num_cols,size:geometry.cell_size}

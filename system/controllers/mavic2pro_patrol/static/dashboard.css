@@ -26,9 +26,13 @@ body {background:var(--dx-bg)}
 .dx-swatch {width:10px;height:10px;display:inline-block;margin-right:4px;border:2px solid #2563eb;background:#bfd5f5;vertical-align:middle}
 .dx-swatch.dx-investigating {border-color:#d48a2d;background:#ffe4ae}
 .dx-swatch.dx-plausible {border-color:#7c3aed;background:transparent}
-.dx-swatch.dx-outside {border-color:#7f1d1d;background:#7f1d1d}
+.dx-swatch.dx-completed {border-color:#15803d;background:#22c55e}
+.dx-swatch.dx-priority {border-color:#d97706;background:#f59e0b}
+.dx-swatch.dx-excluded {border-color:#dc2626;background:#ef4444}
+.dx-swatch.dx-blocked {border:0;background:linear-gradient(45deg,transparent 42%,#dc2626 43%,#dc2626 57%,transparent 58%),linear-gradient(-45deg,transparent 42%,#dc2626 43%,#dc2626 57%,transparent 58%)}
+.dx-swatch.dx-outside {border-color:#6b7280;background:#9ca3af}
 .dx-prob-ramp {width:60px;height:10px;display:inline-block;margin:0 4px;vertical-align:middle;
-  background:linear-gradient(to right,hsl(0,85%,45%),hsl(60,85%,45%),hsl(120,85%,45%))}
+  background:linear-gradient(to right,hsl(60,85%,45%),hsl(0,85%,45%))}
 .dx-area-key {display:inline-flex;margin:0 0 0 12px;vertical-align:middle}
 .dronex-grid-toggle {border:0;background:white;padding:7px 11px;font-size:12px;font-weight:600;color:#24364a;cursor:pointer}
 .dx-map-footer {background:#fff;border-top:1px solid var(--dx-border);padding:7px 10px}
