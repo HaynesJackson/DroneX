@@ -32,6 +32,7 @@ Returns current drone state.
   "prioritized_cells": [],
   "excluded_cells": [],
   "completed_cells": [],
+  "blocked_cells": [],
   "search_target_cell": null
 }
 ```
@@ -101,6 +102,8 @@ the current target. `search_target_cell` reports that active probability-search
 cell, including while an interrupt task is running; it is `null` before the
 search selects a cell. `excluded_cells` and `completed_cells` list the cell
 indexes currently excluded from search and already completed, respectively.
+`blocked_cells` lists `[row, col]` pairs that the controller could not search;
+it is available even while another task is running.
 
 Probability search travels to a cell's center, follows a square spiral, records
 that cell once, and continues to the next eligible cell in probability order.
