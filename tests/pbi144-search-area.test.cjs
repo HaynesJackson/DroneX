@@ -9,10 +9,10 @@ const sent = (events, expected) => assert.equal(JSON.stringify(events['dronex-se
 // Unit square corners [SW, SE, NE, NW] as [lat, lon] = [row, col] offsets.
 const corners = (row, col) => [[row, col], [row, col + 1], [row + 1, col + 1], [row + 1, col]];
 
-test('probability shading runs from red (lowest) to green (highest)', () => {
-    assert.equal(probabilityStyle(0).fillColor, 'hsl(0, 85%, 45%)');
-    assert.equal(probabilityStyle(0.5).fillColor, 'hsl(60, 85%, 45%)');
-    assert.equal(probabilityStyle(1).fillColor, 'hsl(120, 85%, 45%)');
+test('probability shading runs from yellow (lowest) to red (highest)', () => {
+    assert.equal(probabilityStyle(0).fillColor, 'hsl(60, 85%, 45%)');
+    assert.equal(probabilityStyle(0.5).fillColor, 'hsl(30, 85%, 45%)');
+    assert.equal(probabilityStyle(1).fillColor, 'hsl(0, 85%, 45%)');
 });
 
 test('enclosed zero cells (like a lake) are not outlined, edge-connected ones are', () => {

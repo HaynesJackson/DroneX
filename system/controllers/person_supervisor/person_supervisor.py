@@ -1,5 +1,6 @@
 from controller import Supervisor
 import json
+import re
 
 supervisor = Supervisor()
 timestep = int(supervisor.getBasicTimeStep())
@@ -7,6 +8,8 @@ receiver = supervisor.getDevice("spawn receiver")
 receiver.enable(timestep)
 emitter = supervisor.getDevice("spawn emitter")
 last_spawn_id = None
+reload_requested = False
+identity = re.compile(r"[0-9a-f]{32}")
 
 person = supervisor.getFromDef("MISSING_PERSON")
 person_position = person.getField("translation")
@@ -55,8 +58,25 @@ ground_position.setSFVec3f([0, 0, ground_height(person_x, person_y)])
 
 while supervisor.step(timestep) != -1:
     while receiver.getQueueLength() > 0:
-        request = json.loads(receiver.getString())
+        raw = receiver.getString()
         receiver.nextPacket()
+        try:
+            request = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(request, dict):
+            continue
+        if request.get("op") == "dronex_reload_v1":
+            if not reload_requested and all(
+                    isinstance(request.get(key), str) and identity.fullmatch(request[key])
+                    for key in ("id", "run_id")):
+                reload_requested = True
+                print("Reloading DroneX world for archived run", request["run_id"], flush=True)
+                supervisor.worldReload()
+                break
+            continue
+        if "op" in request or "id" not in request or "position" not in request:
+            continue
 
         # Repeated messages for the same mission must not move the person again
         if request["id"] != last_spawn_id:

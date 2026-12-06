@@ -10,6 +10,8 @@ test('speed and FOV use existing form payload with correct defaults and units', 
     assert.equal(payload.drone.camera_fov_degrees, 80);
     assert.ok(app.findAppliedDefaults({}, {}).includes('drone.speed_mps'));
     assert.ok(app.findAppliedDefaults({}, {}).includes('drone.camera_fov_degrees'));
-    assert.ok(html.includes('Target Travel Speed (0.5–3 m/s)'));
-    assert.ok(html.includes('Camera FOV (20–90 degrees)'));
+    assert.ok(html.includes('Travel speed (m/s)'));
+    assert.ok(html.includes('Camera field of view (°)'));
+    assert.ok(html.includes('Supported range 0.5–3 m/s'));
+    assert.ok(html.includes('Supported range 20–90°'));
 });

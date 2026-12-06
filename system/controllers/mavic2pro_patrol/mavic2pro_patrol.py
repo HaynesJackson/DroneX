@@ -14,6 +14,7 @@ robot = Mavic()
 
 # pass robot to control plane
 web_api.init(robot_instance=robot)
+robot.archive_terminal = web_api.archive_terminal
 
 # Flask will block main thread, requires own thread
 

@@ -10,32 +10,24 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "system/controllers/mavic2pro_patrol"))
 from drone_state import DroneState, MissionState
 
-# These are route contract tests. Projection and terrain generation are separate
-# dependencies and are replaced by deterministic fixtures, not simulated physics.
-probability_stub = ModuleType("probability_map")
-probability_stub.GRID_PATH = "fixture-grid"
-probability_stub.load_grid = lambda path: {}
-probability_stub.build_from_mission = lambda mission: {}
-mapping_stub = ModuleType("map_coordinates")
-mapping_stub.map_geometry = lambda grid: {}
-mapping_stub.get_map_coordinates = lambda: None
-projection_errors = ModuleType("pyproj.exceptions")
-projection_errors.ProjError = type("FixtureProjectionError", (Exception,), {})
+# Use real application modules and deterministic terrain fixtures.
+# Only the Webots drone dependency is replaced during API import.
+import mission_config as model
+
+MissionConfig = model.MissionConfig
+
 drone_stub = ModuleType("drone")
 drone_stub.Mavic = object
+
 controller_path = Path(__file__).resolve().parents[1] / "system/controllers/mavic2pro_patrol"
-model_spec = importlib.util.spec_from_file_location("pbi98_mission_model", controller_path / "mission_config.py")
-model = importlib.util.module_from_spec(model_spec)
-with patch.dict(sys.modules, {"probability_map": probability_stub}):
-    model_spec.loader.exec_module(model)
-MissionConfig = model.MissionConfig
-route_spec = importlib.util.spec_from_file_location("pbi98_routes", controller_path / "web_api.py")
+
+route_spec = importlib.util.spec_from_file_location(
+    "pbi98_routes", controller_path / "web_api.py"
+)
 api = importlib.util.module_from_spec(route_spec)
 sys.modules["pbi98_routes"] = api
-with patch.dict(sys.modules, {
-    "drone": drone_stub, "mission_config": model, "probability_map": probability_stub,
-    "map_coordinates": mapping_stub, "pyproj.exceptions": projection_errors
-}):
+
+with patch.dict(sys.modules, {"drone": drone_stub}):
     route_spec.loader.exec_module(api)
 
 class MissionAPI(unittest.TestCase):

@@ -9,9 +9,12 @@ function loadUI(extra = {}) {
         document: {addEventListener: (name, fn) => fn()},
         Alpine: {data: (name, fn) => {registrations[name] = fn;}},
         console, AbortController, setTimeout, clearTimeout, setInterval, clearInterval,
+        requestAnimationFrame: fn => setTimeout(fn, 0), cancelAnimationFrame: clearTimeout,
         performance: {now: () => 0}, ...extra
     };
     context.window = context;
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname,
+        '../system/controllers/mavic2pro_patrol/static/mission-guided.js'), 'utf8'), context);
     vm.runInNewContext(scripts.join('\n'), context);
     const app = registrations.missionApp();
     app.$dispatch = (name, detail) => {events[name] = detail;};

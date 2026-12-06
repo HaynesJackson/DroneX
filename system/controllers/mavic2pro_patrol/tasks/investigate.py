@@ -63,6 +63,8 @@ class InvestigateTask(Task):
         return {
             "phase": self.phase,
             "center": self.center,
+            "radius": self.radius,
+            "timebox": self.timebox,
             "waypoint": self.index,
             "waypoint_count": len(self.waypoints),
             "time_left": round(self.time_left, 1),

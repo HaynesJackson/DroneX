@@ -175,6 +175,8 @@ class Mavic(Robot):
             if hasattr(self.current_task, 'resume'):
                 self.current_task.resume()
             print(f"{finished.name} done, resuming", self.current_task.name)
+            if finished.name == "investigate":
+                self.mission_log.add_event(self.getTime(), f"Investigation ended: {finished.end_reason}")
             # Investigate is over: go back to SEARCHING, but never overwrite
             # CONFIRMING or FOUND if a detection happened meanwhile.
             if (finished.name == "investigate"
@@ -191,7 +193,10 @@ class Mavic(Robot):
             # remember why, so we can show it when the mission ends (#75)
             self.end_reason = reason
             # save it for the results page (#103)
-            self.mission_log.add_event(self.getTime(), "going home: " + reason)
+            now = self.getTime()
+            if self.current_task.name == "investigate":
+                self.mission_log.add_event(now, "Investigation interrupted: returning to launch")
+            self.mission_log.add_event(now, "going home: " + reason)
             self.task_stack = []   # forget the old tasks
             self.current_task = ReturnHomeTask(self.home)
             # The investigate was dropped, so finish_current_task() won't reset this
@@ -204,11 +209,17 @@ class Mavic(Robot):
                       self.rear_left_motor, self.rear_right_motor):
             motor.setVelocity(0)
         self.landing = False
-        self.state.mission_state = MissionState.ENDED
         self.state.end_reason = self.end_reason
         print("Mission ended:", self.end_reason)
          # save it for the results page (#103)
-        self.mission_log.add_event(self.getTime(), "mission ended: " + self.end_reason)
+        now = self.getTime()
+        self.mission_log.add_event(now, "mission ended: " + self.end_reason)
+        self.mission_log.finish(self, now)
+        self.mission_log.archive_status = "pending"
+        self.state.mission_state = MissionState.ENDED
+        archive_terminal = getattr(self, "archive_terminal", None)
+        if archive_terminal:
+            archive_terminal(self.mission_log)
 
     def steer_toward(self, target_xy):
         dx = target_xy[0] - self.current_pose[0]
@@ -256,6 +267,12 @@ class Mavic(Robot):
         yaw_disturbance = 0
 
         while self.step(self.time_step) != -1:
+            if self.state.mission_state == MissionState.ENDED:
+                with self.mission_start.lock:
+                    try:
+                        self.mission_start.consume_reload(self)
+                    except Exception as error:
+                        print(f"Native world reload could not be dispatched: {error}")
             # Read sensors
             roll, pitch, yaw = self.imu.getRollPitchYaw()
             try:
@@ -342,40 +359,33 @@ class Mavic(Robot):
             self.state.battery_percent = self.battery.percent
             self.state.low_battery = self.battery.is_low()
 
-            # go home when battery is low
-            if self.battery.is_low():
-                self.return_home("low battery")
-            # whole area searched and nobody found: go home (#75)
-            if (self.current_task.name == "probability_search"
-                    and (self.current_task.plan.search_complete
-                         or self.current_task.plan.exhausted)):
-                self.return_home("area searched")
-             # once we are above home, start landing (#75)
-            if self.current_task.name == "return_home" and self.current_task.arrived:
-                self.landing = True
+            # Task transitions and planner eligibility share the admission lock.
+            with self.mission_start.lock:
+                if self.battery.is_low():
+                    self.return_home("low battery")
+                if (self.current_task.name == "probability_search"
+                        and (self.current_task.plan.search_complete or self.current_task.plan.exhausted)):
+                    self.return_home("area searched")
+                if self.current_task.name == "return_home" and self.current_task.arrived:
+                    self.landing = True
+                if self.landing and distance < 0.5:
+                    self.end_mission()
+                    continue
 
-            # almost on the ground: stop and end the mission (#75)
-            if self.landing and distance < 0.5:
-                self.end_mission()
-                continue
+                if altitude > self.target_altitude - 1:
+                    if self.getTime() - t1 > 0.1:
+                        yaw_disturbance, pitch_disturbance, done = self.current_task.step(self)
+                        if done:
+                            self.finish_current_task()
+                        t1 = self.getTime()
+                else:
+                    # Climb before continuing forward when terrain rises.
+                    yaw_disturbance, pitch_disturbance = 0, 0
 
-
-            # Move to target
-            if altitude > self.target_altitude - 1:
-                if self.getTime() - t1 > 0.1:
-                    yaw_disturbance, pitch_disturbance, done = self.current_task.step(self)
-                    if done:
-                        self.finish_current_task()
-                    t1 = self.getTime()
-            else:
-                # Climb before continuing forward when terrain rises.
-                yaw_disturbance, pitch_disturbance = 0, 0
-
-            # Publish task names (task objects aren't JSON-serializable)
-            self.state.current_task = self.current_task.name
-            self.state.current_task_progress = self.current_task.progress()
-            self.state.task_stack = [task.name for task in self.task_stack]
-            self.state.task_stack_depth = len(self.task_stack)
+                self.state.current_task = self.current_task.name
+                self.state.current_task_progress = self.current_task.progress()
+                self.state.task_stack = [task.name for task in self.task_stack]
+                self.state.task_stack_depth = len(self.task_stack)
 
             # Obstacle avoidance overrides the task's steering while blocked
             yaw_disturbance, pitch_disturbance = self.obstacle_avoider.override(yaw_disturbance, pitch_disturbance)
@@ -397,4 +407,9 @@ class Mavic(Robot):
             self.rear_right_motor.setVelocity(rear_right_motor_input)
 
             # Haiden addition: RF-DETR process camera without waiting for inference
-            self.person_detector.update(self.getTime())
+            previous_detection = self.state.detection_id
+            now = self.getTime()
+            with self.mission_start.lock:
+                self.person_detector.update(now)
+                if self.state.detection_id != previous_detection:
+                    self.mission_log.add_event(now, "Possible person detected")

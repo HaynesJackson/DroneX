@@ -12,6 +12,7 @@
   const blockedStyle = { color: '#334155', weight: 1.5, opacity: 0.95, dashArray: '4 2', fillColor: '#64748b', fillOpacity: 0.42 };
   // Zero-probability cells are neutral grey, distinct from completed and blocked cells.
   const outsideStyle = { color: '#6b7280', weight: 0.65, opacity: 0.7, fillColor: '#9ca3af', fillOpacity: 0.4 };
+  const transparent = {stroke:false, opacity:0, fillOpacity:0};
   const areaOutlineStyle = { color: '#7c3aed', weight: 3, opacity: 0.95, interactive: false };
 
   // ratio is min/max-scaled across the remaining cells. Hue 60 = yellow, 0 = red.
@@ -79,9 +80,135 @@
     return segments;
   }
 
-  async function mount(map) {
+  // Grid IDs follow grid_cells.py: column letters followed by 1-based row.
+  function cellLabel(row, col) {
+    if (!Number.isInteger(row) || row < 0 || !Number.isInteger(col) || col < 0) return '';
+    let name = '';
+    for (let n = col + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+      name = String.fromCharCode(65 + (n - 1) % 26) + name;
+    }
+    return name + (row + 1);
+  }
+
+  function inRectangle(point, a, b) {
+    return point.x >= Math.min(a.x, b.x) && point.x <= Math.max(a.x, b.x) &&
+      point.y >= Math.min(a.y, b.y) && point.y <= Math.max(a.y, b.y);
+  }
+
+  function inPolygon(point, corners) {
+    let inside = false;
+    for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+      const a = corners[i], b = corners[j];
+      if ((a.y > point.y) !== (b.y > point.y) &&
+          point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+
+  function mount(map) {
     const group = L.layerGroup().addTo(map);
+    const cellLayer = L.layerGroup().addTo(group);
     const blockedLayer = L.layerGroup().addTo(group);
+    const batchLayer = L.layerGroup().addTo(group);
+    const batchPane = map.createPane('dronexBatchSelection');
+    batchPane.style.zIndex = 455;
+    batchPane.style.pointerEvents = 'none';
+    const investigationLayer = L.layerGroup().addTo(map);
+    const batch = new Set();
+    const container = map.getContainer();
+    let gesture = null;
+    let selectMode = false;
+    let restoreMap = [];
+    let investigationKey = '';
+    let run = null;
+    const rectangle = document.createElement('div');
+    rectangle.className = 'fs-drag-preview';
+    rectangle.hidden = true;
+    container.appendChild(rectangle);
+    function renderBatch() {
+      batchLayer.clearLayers();
+      for (const id of batch) {
+        L.polygon(cells.get(id).cell.corners_wgs84, {
+          color: '#2563eb', weight: 3, fill: false, interactive: false, pane: 'dronexBatchSelection'
+        }).addTo(batchLayer);
+      }
+      const picked = [...batch].map(id => cells.get(id).cell)
+        .sort((a, b) => a.row - b.row || a.col - b.col);
+      root.dispatchEvent(new CustomEvent('dronex-batch-selection', {detail: picked}));
+    }
+    function clearBatch() {
+      if (!batch.size) return;
+      batch.clear();
+      renderBatch();
+    }
+    function cancelGesture() {
+      if (gesture && container.hasPointerCapture?.(gesture.id)) container.releasePointerCapture(gesture.id);
+      gesture = null;
+      rectangle.hidden = true;
+    }
+    function setSelectMode(on) {
+      if (on === selectMode) return;
+      selectMode = on && visible && !report;
+      container.classList.toggle('fs-area-selecting', selectMode);
+      if (selectMode) {
+        restoreMap = [map.dragging, map.boxZoom].filter(handler => handler?.enabled());
+        for (const handler of restoreMap) handler.disable();
+      } else {
+        cancelGesture();
+        for (const handler of restoreMap) handler.enable();
+        restoreMap = [];
+      }
+    }
+    function down(event) {
+      if (!selectMode || gesture || event.button !== 0 || event.shiftKey ||
+          event.target.closest('.leaflet-control, .leaflet-marker-icon, .leaflet-popup')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const point = map.mouseEventToContainerPoint(event);
+      gesture = {start: point, id: event.pointerId};
+      container.setPointerCapture?.(event.pointerId);
+    }
+    function move(event) {
+      if (!gesture || event.pointerId !== gesture.id) return;
+      event.preventDefault();
+      const point = map.mouseEventToContainerPoint(event);
+      const start = gesture.start;
+      rectangle.hidden = false;
+      Object.assign(rectangle.style, {
+        left: Math.min(point.x, start.x) + 'px', top: Math.min(point.y, start.y) + 'px',
+        width: Math.abs(point.x - start.x) + 'px', height: Math.abs(point.y - start.y) + 'px',
+      });
+    }
+    function toggleCell(id) {
+      if (batch.has(id)) batch.delete(id);
+      else batch.add(id);
+    }
+    function up(event) {
+      if (!gesture || event.pointerId !== gesture.id) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const end = map.mouseEventToContainerPoint(event);
+      const start = gesture.start;
+      cancelGesture();
+      if (Math.hypot(end.x - start.x, end.y - start.y) < 5) {
+        for (const [id, {cell}] of cells) {
+          if (inPolygon(end, cell.corners_wgs84.map(point => map.latLngToContainerPoint(point)))) {
+            toggleCell(id);
+            break;
+          }
+        }
+      } else {
+        for (const [id, {cell, polygon}] of cells) {
+          const center = map.latLngToContainerPoint(cell.center_wgs84 || polygon.getBounds().getCenter());
+          if (inRectangle(center, start, end)) batch.add(id);
+        }
+      }
+      renderBatch();
+    }
+    const pointerHandlers = {pointerdown: down, pointermove: move, pointerup: up,
+      pointercancel: cancelGesture, lostpointercapture: cancelGesture};
+    for (const [name, listener] of Object.entries(pointerHandlers)) container.addEventListener(name, listener, true);
+    map.on('zoomstart', cancelGesture);
     const canvas = L.canvas({ padding: 0.3 });
     const cells = new Map();
     let selected = null;
@@ -95,7 +222,14 @@
     let latestGuidanceState = {};
     let visible = true;
     let probabilityVisible = true;
+    let heatmapToggle = null;
+    let report = false;
+    let liveHeatmapVisible = true;
+    let latestLiveProbabilities = null;
     let geometry = null;
+    let liveGeometry = null;
+    let archived = false;
+    let archivedGeometry = null;
     let destroyed = false;
     let plausible = null;          // null = no accepted mission, so no probability shading
     let latestProbabilities = null;
@@ -117,24 +251,30 @@
       if (row < 0 || row >= geometry.num_rows || col < 0 || col >= geometry.num_cols) return null;
       return key(row, col);
     }
+    // Explicitly restore stroke and dash defaults on every redraw: Leaflet merges styles.
     function styleFor(id) {
-      if (id === investigating) return investigatingStyle;
-      if (id === selected) return selectedStyle;
-      if (id === searchTarget) return targetStyle;
-      if (excluded.has(id)) return excludedStyle;
-      if (blocked.has(id)) return blockedStyle;
-      if (completed.has(id)) return completedStyle;
-      if (priorityOrder.has(id)) return priorityStyle;
+      return {stroke:true, dashArray:null, ...cellStyleFor(id)};
+    }
+    function cellStyleFor(id) {
+      const base = visible ? normal : transparent;
+      if (id === investigating) return visible ? investigatingStyle : transparent;
+      if (id === selected) return visible ? selectedStyle : transparent;
+      if (id === searchTarget) return visible ? targetStyle : transparent;
+      if (excluded.has(id)) return visible ? excludedStyle : transparent;
+      if (blocked.has(id)) return visible ? blockedStyle : transparent;
+      if (completed.has(id)) return visible ? completedStyle : transparent;
+      if (priorityOrder.has(id)) return visible ? priorityStyle : transparent;
       if (plausible) {
-        if (!plausible.has(id)) return outsideStyle;
-        if (!probabilityVisible) return normal;
+        if (!plausible.has(id)) return visible ? outsideStyle : transparent;
+        if (!probabilityVisible) return base;
         const [row, col] = id.split(':').map(Number);
         const normalized = latestProbabilities[row][col] / remainingTotal;
         const ratio = remainingMaximum === remainingMinimum ? 1
           : (normalized - remainingMinimum) / (remainingMaximum - remainingMinimum);
-        return probabilityStyle(ratio);
+        const style = probabilityStyle(ratio);
+        return visible ? style : {...style, stroke:false, opacity:0};
       }
-      return normal;
+      return base;
     }
     function drawBlockedMarkers() {
       blockedLayer.clearLayers();
@@ -200,7 +340,8 @@
       for (const [id, cell] of cells) cell.polygon.setStyle(styleFor(id));
     }
     function onSearchArea(event) {
-      setPlausibleArea(event.detail?.probabilities);
+      latestLiveProbabilities = event.detail?.probabilities;
+      if (!report) setPlausibleArea(latestLiveProbabilities);
     }
     root.addEventListener('dronex-search-area', onSearchArea);
     function drawStyles(previousSelection, previousInvestigation) {
@@ -255,12 +396,35 @@
       }));
     }
     function onTelemetry(event) {
+      if (report) return;
       const detail = event.detail || {};
       const t = detail.telemetry;
+      if ((t?.run_id ?? null) !== run) {
+        run = t?.run_id ?? null;
+        clearBatch();
+        setSelectMode(false);
+        const previous = selected;
+        selected = null;
+        drawStyles(previous, investigating);
+      }
+      if (!detail.connected || t?.detection_pending || t?.current_task === 'return_home' ||
+          !['searching', 'investigating'].includes(t?.mission_state)) setSelectMode(false);
       updateGuidance(t || {});
-      setInvestigation(t && t.current_task === 'investigate' &&
-        t.mission_state === 'investigating' ? t.active_investigation_center : null,
-        Boolean(detail.connected));
+      const active = detail.connected && t?.current_task === 'investigate' &&
+        t.mission_state === 'investigating' ? t.investigation : null;
+      setInvestigation(active?.center_local, !!active);
+      const signature = JSON.stringify(active || null);
+      if (signature === investigationKey) return;
+      investigationKey = signature;
+      investigationLayer.clearLayers();
+      const point = active?.center_wgs84;
+      if (Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
+          Number.isFinite(active.radius) && active.radius > 0) {
+        L.circle(point, {radius: active.radius, color: '#956019', dashArray: '6 5',
+          fillOpacity: .13, interactive: false, className: 'dronex-investigation-radius'}).addTo(investigationLayer);
+        L.circleMarker(point, {radius: 5, color: '#956019', fillOpacity: 1,
+          className: 'dronex-investigation-center'}).bindTooltip('Active investigation center').addTo(investigationLayer);
+      }
     }
     root.addEventListener('dronex-telemetry', onTelemetry);
 
@@ -279,12 +443,21 @@
         L.DomEvent.disableScrollPropagation(outer);
         toggle.addEventListener('click', () => {
           visible = !visible;
-          if (visible) group.addTo(map);
-          else map.removeLayer(group);
+          if (visible) {
+            blockedLayer.addTo(group);
+            batchLayer.addTo(group);
+          } else {
+            group.removeLayer(blockedLayer);
+            group.removeLayer(batchLayer);
+            setSelectMode(false);
+            clearBatch();
+            root.dispatchEvent(new CustomEvent('dronex-cancel-batch'));
+          }
+          renderVisibility();
           toggle.textContent = visible ? 'Hide grid' : 'Show grid';
           toggle.setAttribute('aria-pressed', String(visible));
         });
-        const heatmapToggle = document.createElement('button');
+        heatmapToggle = document.createElement('button');
         heatmapToggle.type = 'button';
         heatmapToggle.className = 'dronex-grid-toggle';
         heatmapToggle.textContent = 'Hide heatmap';
@@ -292,41 +465,63 @@
         heatmapToggle.setAttribute('aria-pressed', 'true');
         outer.appendChild(heatmapToggle);
         heatmapToggle.addEventListener('click', () => {
-          probabilityVisible = !probabilityVisible;
-          heatmapToggle.textContent = probabilityVisible ? 'Hide heatmap' : 'Show heatmap';
-          heatmapToggle.setAttribute('aria-pressed', String(probabilityVisible));
-          for (const [id, cell] of cells) cell.polygon.setStyle(styleFor(id));
+          setHeatmap(!probabilityVisible);
+          if (!report) liveHeatmapVisible = probabilityVisible;
         });
         return outer;
       }
     });
+    function setHeatmap(on) {
+      probabilityVisible = on;
+      if (heatmapToggle) {
+        heatmapToggle.textContent = on ? 'Hide heatmap' : 'Show heatmap';
+        heatmapToggle.setAttribute('aria-pressed', String(on));
+      }
+      renderVisibility();
+    }
+
+    function renderVisibility() {
+      if (visible || probabilityVisible) group.addTo(map);
+      else map.removeLayer(group);
+      for (const [id, cell] of cells) cell.polygon.setStyle({dashArray:null, ...styleFor(id)});
+    }
+
     const control = new Control().addTo(map);
-    try {
-      const response = await fetch('/grid_cells', {cache:'no-store'});
-      if (!response.ok) throw Error('Grid endpoint returned ' + response.status);
-      geometry = await response.json();
-      if (!Array.isArray(geometry.cells) ||
-          geometry.cells.length !== geometry.num_rows * geometry.num_cols ||
-          !(geometry.cell_size > 0)) throw Error('Invalid grid geometry');
-      const first = geometry.cells.find(c => c.row === 0 && c.col === 0);
-      if (!first || !Array.isArray(first.center_local) || first.center_local.length !== 2) {
+    function normalizeGeometry(data) {
+      if (!Array.isArray(data?.cells) ||
+          data.cells.length !== data.num_rows * data.num_cols ||
+          !(data.cell_size > 0)) throw Error('Invalid grid geometry');
+      const first = data.cells.find(c => c.row === 0 && c.col === 0);
+      if (!first || !Array.isArray(first.center_local) || !first.center_local.every(Number.isFinite) ||
+          first.center_local.length !== 2) {
         throw Error('Grid origin cell unavailable');
       }
-      // The existing endpoint returns centers, not origin coordinates.
-      geometry.origin_x = first.center_local[0] - geometry.cell_size / 2;
-      geometry.origin_y = first.center_local[1] - geometry.cell_size / 2;
-      if (destroyed) return {destroy() {}};
-      for (const cell of geometry.cells) {
+      for (const cell of data.cells) {
         if (!Number.isInteger(cell.row) || !Number.isInteger(cell.col) ||
             !Array.isArray(cell.corners_wgs84) || cell.corners_wgs84.length !== 4 ||
+            !cell.corners_wgs84.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)) ||
             !Array.isArray(cell.center_local) || cell.center_local.length !== 2) {
           throw Error('Malformed cell geometry');
         }
-        const polygon = L.polygon(cell.corners_wgs84, {...normal, renderer:canvas, interactive:true}).addTo(group);
+      }
+      // Both report and live geometry record cell centers.
+      return {...data, origin_x: first.center_local[0] - data.cell_size / 2,
+        origin_y: first.center_local[1] - data.cell_size / 2};
+    }
+    function useGeometry(data) {
+      if (geometry === data) return;
+      geometry = data;
+      cellLayer.clearLayers();
+      blockedLayer.clearLayers();
+      areaLayer.clearLayers();
+      cells.clear();
+      plausible = null;
+      for (const cell of geometry?.cells || []) {
+        const polygon = L.polygon(cell.corners_wgs84, {...normal, renderer:canvas, interactive:true}).addTo(cellLayer);
         const id = key(cell.row,cell.col);
         cells.set(id, {polygon,cell});
         polygon.on('click', () => {
-          if (!visible) return;
+          if (!visible || report || selectMode) return;
           const previous = selected;
           selected = id;
           drawStyles(previous, investigating);
@@ -337,24 +532,94 @@
       updateGuidance(latestGuidanceState);
       drawBlockedMarkers();
       setPlausibleArea(latestProbabilities);
-      root.dispatchEvent(new CustomEvent('dronex-grid-ready', {
+      if (geometry && !archived) root.dispatchEvent(new CustomEvent('dronex-grid-ready', {
         detail:{rows:geometry.num_rows,cols:geometry.num_cols,size:geometry.cell_size}
       }));
-    } catch (error) {
-      console.error('DroneX grid unavailable:', error);
-      root.dispatchEvent(new CustomEvent('dronex-grid-error', {detail:error.message}));
-      group.remove();control.remove();
     }
+    let geometryRequest = null;
+    async function loadLiveGeometry() {
+      if (geometryRequest) return;
+      const request = geometryRequest = new AbortController();
+      const timeout = setTimeout(() => request.abort(), 5000);
+      try {
+        const response = await fetch('/grid_cells', {cache:'no-store', signal:request.signal});
+        if (!response.ok) throw Error('Grid endpoint returned ' + response.status);
+        liveGeometry = normalizeGeometry(await response.json());
+        if (!destroyed && !archived) useGeometry(liveGeometry);
+      } catch (error) {
+        if (!destroyed) {
+          console.error('DroneX grid unavailable:', error);
+          root.dispatchEvent(new CustomEvent('dronex-grid-error', {detail:error.message}));
+        }
+      } finally {
+        clearTimeout(timeout);
+        geometryRequest = null;
+      }
+    }
+    loadLiveGeometry();
     return {
       getSelectedCell: () => selected && cells.get(selected)?.cell,
+      setSelectMode,
+      clearBatch,
+      toggleBatchLabel(label) {
+        if (!visible || report || !selectMode) return false;
+        for (const [id, {cell}] of cells) {
+          if (cellLabel(cell.row, cell.col) !== label) continue;
+          toggleCell(id);
+          renderBatch();
+          return true;
+        }
+        return false;
+      },
+      locate(row, col) {
+        const point = cells.get(key(row, col))?.cell.center_wgs84;
+        const polygon = cells.get(key(row, col))?.polygon;
+        if (polygon) map.panTo(point || polygon.getBounds().getCenter());
+      },
+      showResults(enabled, snapshot, archiveRun) {
+        if (!enabled && !report) return;
+        archiveRun = archiveRun || false;
+        const archiveChanged = archiveRun !== archived;
+        if (enabled !== report || archiveChanged) setHeatmap(enabled ? false : liveHeatmapVisible);
+        archived = archiveRun || false;
+        report = enabled;
+        setSelectMode(false);
+        clearBatch();
+        investigationLayer.clearLayers();
+        investigationKey = '';
+        const previouslySelected = selected;
+        const previouslyInvestigating = investigating;
+        selected = null;
+        setInvestigation(null, false);
+        if (archiveChanged || (archived && archivedGeometry !== snapshot?.grid)) {
+          archivedGeometry = archived ? snapshot?.grid : null;
+          let nextGeometry = archived ? null : liveGeometry;
+          if (archivedGeometry) {
+            try { nextGeometry = normalizeGeometry(archivedGeometry); }
+            catch (error) { console.warn('Archived grid unavailable:', error); }
+          }
+          useGeometry(nextGeometry);
+          if (!archived && !liveGeometry) loadLiveGeometry();
+        }
+        updateGuidance(enabled ? (snapshot || {}) : {});
+        drawStyles(previouslySelected, previouslyInvestigating);
+        setPlausibleArea(enabled ? snapshot?.probabilities : latestLiveProbabilities);
+        if (heatmapToggle) heatmapToggle.disabled = enabled && !plausible;
+      },
       destroy() {
         destroyed = true;
+        geometryRequest?.abort();
         root.removeEventListener('dronex-telemetry', onTelemetry);
         root.removeEventListener('dronex-search-area', onSearchArea);
+        setSelectMode(false);
+        for (const [name, listener] of Object.entries(pointerHandlers)) container.removeEventListener(name, listener, true);
+        map.off('zoomstart', cancelGesture);
+        rectangle.remove();
+        investigationLayer.remove();
         group.remove(); areaLayer.remove(); control.remove();
       }
     };
   }
-  root.DroneXGrid = {mount, plausibleKeys, withHolesFilled, boundarySegments, probabilityStyle};
+  root.DroneXGrid = {mount, cellLabel, inRectangle, plausibleKeys, withHolesFilled, boundarySegments, probabilityStyle};
   if (typeof module !== 'undefined') module.exports = root.DroneXGrid;
 })(globalThis);

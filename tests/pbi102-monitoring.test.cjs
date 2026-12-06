@@ -37,7 +37,7 @@ test('missing and invalid coverage does not display fabricated progress', async 
 });
 test('map moves only its own marker and removes it when stale or unavailable', async () => {
     let added = 0, removed = 0, moved = null;
-    const map = {setView() {return this;}, removeLayer() {removed++;}, remove() {}};
+    const map = {setView() {return this;}, on() {}, removeLayer() {removed++;}, remove() {}};
     const marker = {bindTooltip() {return this;}, addTo() {added++; return this;}, setLatLng(p) {moved = p;}};
 
     const {registrations} = loadUI({
