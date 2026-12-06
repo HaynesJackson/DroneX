@@ -137,12 +137,12 @@ def merge_with_defaults(incoming: dict[str, Any]) -> tuple[Mission, list[Validat
     return mission, errors
 
 
-def validate(mission: Mission) -> list[ValidationError]:
+def validate(mission: Mission, bounds=None) -> list[ValidationError]:
     """Check every field. Returns a list with one error per bad field."""
     errors: list[ValidationError] = []
 
     try:
-        bounds = search_area_bounds()
+        bounds = search_area_bounds() if bounds is None else bounds
     except FileNotFoundError:
         return [{"field": "terrain", "message": "terrain map not loaded yet, try again"}]
 

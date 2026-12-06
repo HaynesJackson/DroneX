@@ -42,6 +42,8 @@ class DroneState:
         self.detection_id = 0
         self.detection_pending = False
         self.detection_location = None
+        self.detection_captured_at = None
+        self.detection_detected_at = None
         self.task_stack_depth = 0
 
         # KR-07 (#96): battery
@@ -78,6 +80,8 @@ class DroneState:
             "last_command_id": self.last_command_id,
             "detection_id" : self.detection_id,
             "detection_location": self.detection_location,
+            "detection_captured_at": self.detection_captured_at,
+            "detection_detected_at": self.detection_detected_at,
             "detection_pending": self.detection_pending,
             "task_stack_depth": self.task_stack_depth,
             "battery_percent": round(self.battery_percent, 1),

@@ -97,26 +97,58 @@ def handle_mission_config(drone: "Mavic", params):
     return PLAN_UPDATED, "Mission stored."
 
 
+def detection_matches(drone, params):
+    return ("detection_id" not in params
+            or params["detection_id"] == drone.state.detection_id)
+
+
 def handle_confirm_detection(drone, params):
     if not drone.state.detection_pending:
         return NO_CHANGE, "No detection pending."
+    if not detection_matches(drone, params):
+        return NO_CHANGE, "The reviewed detection is no longer pending."
     drone.state.detection_pending = False
     drone.state.mission_state = MissionState.FOUND
     print("person confirmed at", drone.state.detection_location)
     # person found, so fly home and end the mission (#75)
+    log = getattr(drone, "mission_log", None)
+    if log is not None:
+        now = drone.getTime()
+        log.add_event(now, "Person confirmed")
+        jpeg = drone.state.detection_jpg
+        if jpeg:
+            identity = drone.state.detection_id
+            log.confirmed_jpeg = bytes(jpeg)
+            log.confirmed_detection = {
+                "id": identity, "confirmed_at": now,
+                "captured_at": getattr(drone.state, "detection_captured_at", None),
+                "detected_at": getattr(drone.state, "detection_detected_at", None),
+                "location_source": "frame_capture",
+                "confidence": getattr(drone.state, "detection_confidence", None),
+                "location": drone.state.detection_location,
+            }
     drone.return_home("person found")
-    return PLAN_UPDATED, "Person confirmed. Mission marked found."
+    return PLAN_UPDATED, "Person confirmed. Returning to launch automatically."
 
 
 def handle_reject_detection(drone, params):
     if not drone.state.detection_pending:
         return NO_CHANGE, "No detection pending."
+    if not detection_matches(drone, params):
+        return NO_CHANGE, "The reviewed detection is no longer pending."
+    drone.person_detector.snooze(drone.getTime())
     drone.state.detection_pending = False
     drone.state.person_detected = False
+    drone.state.detection_jpg = None
+    drone.state.detection_confidence = None
+    drone.state.detection_location = None
+    drone.state.detection_captured_at = None
+    drone.state.detection_detected_at = None
+    if getattr(getattr(drone, "current_task", None), "name", None) == "investigate":
+        drone.state.mission_state = MissionState.INVESTIGATING
+        return PLAN_UPDATED, "Detection rejected. Investigation continues."
     drone.state.mission_state = MissionState.SEARCHING
-    drone.person_detector.snooze(drone.getTime())   # don't re-alert on the same person right away
-    print("detection rejected, resuming search")
-    return PLAN_UPDATED, "Detection rejected. Search resumed."
+    return PLAN_UPDATED, "Detection rejected. Search continues."
 
 def handle_return_home(drone, params):
     """Operator tells the drone to come home and end the mission (#75)."""
@@ -146,6 +178,28 @@ def handle_exclude_area(drone: "Mavic", params):
     if newly_excluded == 0:
         return NO_CHANGE, f"No unsearched cells around {_fmt_xy(location)}, no change."
     return PLAN_UPDATED, f"Excluded {newly_excluded} cells around {_fmt_xy(location)} from the search."
+
+
+def selection_batch_blocked(drone):
+    task = getattr(getattr(drone, "current_task", None), "name", None)
+    return (drone.state.mission_state not in (MissionState.SEARCHING, MissionState.INVESTIGATING)
+            or drone.state.detection_pending or task == "return_home")
+
+
+def selected_cell_issue(drone, cell):
+    plan = getattr(drone, "search_plan", None)
+    if plan is None or not plan.valid_cell(cell):
+        return "Cell is outside the accepted search grid."
+    row, col = key = tuple(cell)
+    if key in plan.completed_cells:
+        return "Cell is already completed."
+    if key in plan.excluded_cells:
+        return "Cell is already excluded."
+    if key in plan.blocked_cells:
+        return "Cell is blocked."
+    if plan.probabilities[row][col] <= 0:
+        return "Cell has no remaining search likelihood."
+    return None
 
 
 def handle_exclude_cell(drone: "Mavic", params):
@@ -288,6 +342,13 @@ def _validate_cell_params(params):
     return None
 
 
+def _validate_detection(params):
+    detection_id = params.get("detection_id")
+    if "detection_id" in params and (type(detection_id) is not int or detection_id < 0):
+        return "detection_id must be a nonnegative integer"
+    return None
+
+
 def _validate_no_params(params):
     # These command handlers need no command-specific fields.
     return None
@@ -325,8 +386,8 @@ COMMANDS = {
     "transit": CommandDefinition(handle_transit, _validate_transit_params),
     "investigate": CommandDefinition(handle_investigate, _validate_investigate_params),
     "mission_config": CommandDefinition(handle_mission_config, _validate_mission_config_params),
-    "confirm_detection": CommandDefinition(handle_confirm_detection, _validate_no_params),
-    "reject_detection": CommandDefinition(handle_reject_detection, _validate_no_params),
+    "confirm_detection": CommandDefinition(handle_confirm_detection, _validate_detection),
+    "reject_detection": CommandDefinition(handle_reject_detection, _validate_detection),
     "exclude_area": CommandDefinition(handle_exclude_area, _validate_area_params),
     "exclude_cell": CommandDefinition(handle_exclude_cell, _validate_cell_params),
     "unexclude_cell": CommandDefinition(handle_unexclude_cell, _validate_cell_params),
@@ -355,6 +416,18 @@ def dispatch(drone: "Mavic", command):
     if definition is None:
         print("unknown command type:", command_type)
         return
+    run_id = command.get("run_id")
+    if run_id is not None and run_id != getattr(getattr(drone, "mission_log", None), "run_id", None):
+        record_guidance(drone, command, "processed", NO_CHANGE, "The command belongs to a different mission run.")
+        return
+    if command.get("selection_batch") is True and selection_batch_blocked(drone):
+        record_guidance(drone, command, FAILED, FAILED, "Area exclusion blocked by the current mission state.")
+        return
+    if command.get("selection_batch") is True:
+        issue = selected_cell_issue(drone, command["params"]["cell"])
+        if issue:
+            record_guidance(drone, command, "processed", NO_CHANGE, issue)
+            return
     try:
         outcome, message = definition.handler(drone, command.get("params", {}))
         status = "processed"
@@ -381,3 +454,14 @@ def record_guidance(drone: "Mavic", command, status, outcome, message):
         "outcome": outcome,
         "message": message,
     }
+    log = getattr(drone, "mission_log", None)
+    command_type = command.get("type")
+    if (log is not None and log.terminal is None and status != "received"
+            and command.get("run_id", log.run_id) == log.run_id
+            and (outcome != PLAN_UPDATED or command_type in (
+                *MODIFIER_COMMANDS, "clear_guidance", "investigate", "reject_detection"))):
+        log.add_event(drone.getTime(), message, command={
+            **drone.state.last_guidance,
+            "params": command.get("params", {}),
+            "selection_batch": command.get("selection_batch") is True,
+        })

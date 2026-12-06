@@ -33,6 +33,270 @@ class StartAPI(unittest.TestCase):
         self.robot.getTime=Mock(return_value=0.0)
         web_api.init(self.robot);self.client=web_api.app.test_client()
     def configure(self):self.assertEqual(self.client.post('/mission',json={}).status_code,200)
+
+    def test_overlapping_ordinary_and_batch_requests_keep_one_command(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from search_plan import search_plan
+        self.configure()
+        robot = self.robot
+        robot.state.mission_state = MissionState.SEARCHING
+        robot.search_plan = search_plan([[.3, .7]])
+        entered = threading.Event()
+        release = threading.Event()
+        record = web_api.record_guidance
+        run = robot.mission_log.run_id
+        normal = {"type":"prioritize_cell","params":{"cell":[0, 0]},"run_id":run}
+        batch = {"type":"exclude_cell","params":{"cell":[0, 1]},"run_id":run,"selection_batch":True}
+
+        def pause_publication(*args):
+            entered.set()
+            if not release.wait(3):
+                raise RuntimeError("Fixture did not release admission")
+            return record(*args)
+
+        def submit(command):
+            return web_api.app.test_client().post("/command", json=command)
+
+        with ThreadPoolExecutor(max_workers=2) as executor, patch.object(web_api, "record_guidance", pause_publication):
+            first = executor.submit(submit, normal)
+            try:
+                self.assertTrue(entered.wait(2))
+                second = executor.submit(submit, batch)
+                self.assertFalse(second.done())
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=4).status_code, 200)
+            self.assertEqual(second.result(timeout=4).status_code, 409)
+        self.assertEqual(robot.pending_command["type"], "prioritize_cell")
+        self.assertEqual(robot.state.last_command_id, 1)
+        self.assertEqual(robot.mission_log.events, [])
+
+    def test_controller_slot_consumption_and_restarted_run_are_serialized(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import commands
+        from search_plan import search_plan
+        self.configure()
+        robot = self.robot
+        controller = control_for(robot)
+        robot.state.mission_state = MissionState.SEARCHING
+        robot.search_plan = search_plan([[.3, .7]])
+        run = robot.mission_log.run_id
+        command = {"type":"exclude_cell","params":{"cell":[0, 1]},"run_id":run,"selection_batch":True}
+        self.assertEqual(self.client.post("/command", json=command).status_code, 200)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            with controller.lock:
+                contender = executor.submit(lambda: web_api.app.test_client().post("/command", json=command))
+                self.assertFalse(contender.done())
+                pending = robot.pending_command
+                robot.pending_command = None
+                robot.state.detection_pending = True
+                commands.dispatch(robot, pending)
+            self.assertEqual(contender.result(timeout=3).status_code, 409)
+        event = robot.mission_log.events[-1]
+        self.assertEqual(event["command"]["outcome"], commands.FAILED)
+        self.assertTrue(event["command"]["selection_batch"])
+        robot.mission_log = MissionLog()
+        robot.state.detection_pending = False
+        self.assertEqual(self.client.post("/command", json=command).status_code, 409)
+        self.assertEqual(robot.mission_log.events, [])
+
+    def test_batch_rechecks_cell_eligibility_and_logs_processed_no_change(self):
+        from search_plan import search_plan
+        import commands
+        self.configure()
+        robot = self.robot
+        robot.state.mission_state = MissionState.SEARCHING
+        plan = robot.search_plan = search_plan([[0, .1, .4, .5]])
+        plan.blocked_cells[(0, 1)] = "terrain"
+        plan.completed_cells.add((0, 2))
+        run = robot.mission_log.run_id
+        for col in (0, 1, 2, 4):
+            command = {"type":"exclude_cell","params":{"cell":[0, col]},"run_id":run,"selection_batch":True}
+            self.assertEqual(self.client.post("/command", json=command).status_code, 409)
+        self.assertEqual(robot.mission_log.events, [])
+        command["params"]["cell"] = [0, 3]
+        self.assertEqual(self.client.post("/command", json=command).status_code, 200)
+        plan.completed_cells.add((0, 3))
+        commands.dispatch(robot, robot.pending_command)
+        recorded = robot.mission_log.events[-1]
+        self.assertEqual(recorded["command"]["outcome"], commands.NO_CHANGE)
+        self.assertEqual(recorded["command"]["status"], "processed")
+    def test_results_keep_legacy_fields_and_identify_completed_run(self):
+        self.configure()
+        first = self.client.get('/mission').json['run_id']
+        self.configure()
+        run = self.client.get('/mission').json['run_id']
+        self.assertNotEqual(first, run)
+        self.robot.home = None
+        self.assertEqual(self.client.get('/results').json, {'status': 'no mission yet'})
+        self.robot.home = [0, 0]
+        self.robot.state.mission_state = MissionState.ENDED
+        self.robot.state.end_reason = 'operator'
+        self.robot.search_plan = SimpleNamespace(completed_cells={(2, 1)})
+        self.robot.mission_log.add_event(1, 'mission started')
+        self.robot.mission_log.add_point(10, 20, 2)
+        self.robot.mission_log.add_event(3, 'mission ended: operator')
+        coordinate_converter = Mock()
+        coordinate_converter.to_latlon.return_value = [37, -119]
+        with patch.object(web_api, 'get_map_coordinates', return_value=coordinate_converter):
+            response = self.client.get('/results')
+        self.assertEqual(response.headers['Cache-Control'], 'no-store')
+        self.assertEqual(response.json['run_id'], run)
+        self.assertEqual(response.json['mission_state'], 'ended')
+        self.assertEqual(response.json['path'], [[10, 20]])
+        self.assertEqual(response.json['path_wgs84'], [[37, -119]])
+        self.assertEqual(response.json['completed_cells'], [[2, 1]])
+        self.assertFalse(response.json['person_found'])
+        self.assertEqual(response.json["mission_locations"]["takeoff"], [37, -119])
+        coordinate_converter.to_latlon.assert_any_call(0, 0)
+        coordinate_converter.to_latlon.assert_any_call(10, 20)
+        with patch.object(web_api, 'get_map_coordinates', side_effect=OSError):
+            incomplete = self.client.get('/results').json
+        self.assertIsNone(incomplete['path_wgs84'])
+        self.assertEqual(incomplete['events'], response.json['events'])
+
+    def test_accepted_settings_and_terminal_report_belong_to_the_current_run(self):
+        from search_plan import search_plan
+        state = self.robot.state
+        state.mission = {"last_known_position": [99, 99], "drone": {"start_position": [98, 98]}}
+        self.assertEqual(self.client.get("/state").json["mission_locations"], {})
+        one = self.client.post("/mission", json={"last_known_position": [-5, 1]}).json
+        two = self.client.post("/mission", json={
+            "last_known_position": [4, 6], "drone": {"start_position": [1, 2]}
+        }).json
+        self.assertNotEqual(one["run_id"], two["run_id"])
+        self.assertEqual(self.robot.mission.to_dict(), two["mission"])
+        converter = Mock()
+        converter.to_latlon.side_effect = lambda x, y: (37 + y / 1000, -119 + x / 1000)
+        with patch.object(web_api, "get_map_coordinates", return_value=converter):
+            ready = self.client.get("/state").json
+            self.assertEqual(ready["run_id"], two["run_id"])
+            self.assertEqual(ready["mission_locations_local"], {
+                "last_known": [4, 6], "configured_launch": [1, 2]
+            })
+            self.assertEqual(ready["mission_locations"]["last_known"], [37.006, -118.996])
+            state.mission_state = MissionState.SEARCHING
+            self.robot.home = [0, -2]
+            state.detection_location = [3, 8, 11]
+            live = self.client.get("/state").json
+            self.assertEqual(live["mission_locations_local"]["takeoff"], [0, -2])
+            self.assertEqual(live["mission_locations_local"]["detection"], [3, 8, 11])
+            state.detection_location = [None, 8, 11]
+            self.assertNotIn("detection", self.client.get("/state").json["mission_locations"])
+            state.end_reason = "operator"
+            self.robot.search_plan = search_plan([[.8, .2]])
+            self.robot.search_plan.completed_cells.add((0, 0))
+            log = self.robot.mission_log
+            log.terminal = log.capture_report(self.robot)
+            state.mission_state = MissionState.ENDED
+            self.robot.search_plan.completed_cells.clear()
+            self.robot.probability_grid["probabilities"][0][0] = 0
+            self.robot.home = [9, 9]
+            report = self.client.get("/results").json
+            self.assertEqual(report["run_id"], two["run_id"])
+            self.assertEqual(report["configuration"], two["mission"])
+            self.assertEqual(report["completed_cells"], [[0, 0]])
+            self.assertEqual(report["probabilities"], log.terminal["probabilities"])
+            self.assertEqual(report["mission_locations_local"]["takeoff"], [0, -2])
+            self.assertEqual(state.mission["last_known_position"], [99, 99])
+            restarted = SimpleNamespace(state=DroneState(), mission=MissionConfig(), mission_log=MissionLog(), home=None)
+            web_api.init(restarted)
+            self.assertEqual(self.client.get("/state").json["mission_locations"], {})
+            self.assertIsNone(self.client.get("/state").json["run_id"])
+            self.assertEqual(self.client.get("/results").json, {"status": "no mission yet"})
+
+    def test_detection_snapshot_and_queued_decisions_are_bound_to_evidence(self):
+        import commands
+        self.configure()
+        state = self.robot.state
+        run = self.robot.mission_log.run_id
+        state.mission_state = MissionState.SEARCHING
+        state.detection_pending = True
+        state.detection_id = 7
+        state.detection_jpg = b"evidence-7"
+        snapshot = self.client.get(f"/detection/snapshot?id=7&run_id={run}")
+        self.assertEqual(snapshot.data, b"evidence-7")
+        self.assertEqual(snapshot.headers["Cache-Control"], "no-store")
+        self.assertEqual(self.client.get(f"/detection/snapshot?id=6&run_id={run}").status_code, 404)
+        self.assertEqual(self.client.get("/detection/snapshot?id=7&run_id=previous").status_code, 404)
+        for command in ("confirm_detection", "reject_detection"):
+            stale = {"type": command, "run_id": run, "params": {"detection_id": 6}}
+            self.assertEqual(self.client.post("/command", json=stale).status_code, 409)
+            stale = {"type": command, "run_id": "previous", "params": {"detection_id": 7}}
+            self.assertEqual(self.client.post("/command", json=stale).status_code, 409)
+            valid = {"type": command, "run_id": run, "params": {"detection_id": 7}}
+            self.assertEqual(self.client.post("/command", json=valid).status_code, 200)
+            state.detection_id = 8
+            commands.dispatch(self.robot, self.robot.pending_command)
+            self.assertEqual(state.last_guidance["outcome"], commands.NO_CHANGE)
+            self.assertTrue(state.detection_pending)
+            self.robot.pending_command = None
+            state.detection_id = 7
+        self.assertEqual(self.client.post("/command", json={"type": "reject_detection", "params": {}}).status_code, 200)
+        self.assertEqual(self.robot.pending_command["params"]["detection_id"], 7)
+        self.assertEqual(self.robot.pending_command["run_id"], run)
+
+
+    def test_final_investigation_geometry_and_batch_admission(self):
+        import commands
+        self.configure()
+        robot = self.robot
+        robot.state.mission_state = MissionState.INVESTIGATING
+        robot.state.current_task = "investigate"
+        robot.state.current_task_progress = {"center": [-2.125, 4.4], "radius": 12, "time_left": 41}
+        robot.current_task = SimpleNamespace(name="investigate")
+        with patch.object(web_api, "get_map_coordinates") as coordinates:
+            coordinates.return_value.to_latlon.return_value = [37, -119]
+            self.assertEqual(self.client.get("/state").json["investigation"], {
+                "center_local": [-2.125, 4.4], "center_wgs84": [37, -119], "radius": 12
+            })
+            robot.state.current_task = "return_home"
+            self.assertIsNone(self.client.get("/state").json["investigation"])
+        robot.state.current_task = "investigate"
+        from search_plan import search_plan
+        robot.search_plan = search_plan([[.1, .9]])
+        command = {"type": "exclude_cell", "params": {"cell": [0, 1]},
+                   "run_id": robot.mission_log.run_id, "selection_batch": True}
+        self.assertEqual(self.client.post("/command", json=command).status_code, 200)
+        robot.state.detection_pending = True
+        commands.dispatch(robot, robot.pending_command)
+        self.assertEqual(robot.state.last_guidance["outcome"], commands.FAILED)
+        robot.pending_command = None
+        self.assertEqual(self.client.post("/command", json=command).status_code, 409)
+
+    def test_final_report_reopens_only_the_retained_confirmed_snapshot(self):
+        import commands
+        self.configure()
+        robot = self.robot
+        state = robot.state
+        state.mission_state = MissionState.SEARCHING
+        state.detection_id = 3
+        state.detection_pending = True
+        state.detection_jpg = b"confirmed-evidence"
+        state.detection_confidence = .83
+        state.detection_location = [1, 2, 3]
+        robot.home = [0, 0]
+        robot.return_home = Mock()
+        log = robot.mission_log
+        state.detection_captured_at = 11.25
+        state.detection_detected_at = 14.75
+        robot.getTime.return_value = 18.5
+        commands.handle_confirm_detection(robot, {"detection_id": 3})
+        log.terminal = log.capture_report(robot)
+        state.mission_state = MissionState.ENDED
+        state.detection_id = 4
+        state.detection_jpg = b"unrelated-evidence"
+        report = self.client.get("/results").json
+        self.assertEqual(report["confirmed_detection"]["captured_at"], 11.25)
+        self.assertEqual(report["confirmed_detection"]["detected_at"], 14.75)
+        self.assertEqual(report["confirmed_detection"]["confirmed_at"], 18.5)
+        self.assertEqual(report["confirmed_detection"]["location"], [1, 2, 3])
+        url = f"/detection/snapshot?run_id={log.run_id}&id="
+        self.assertEqual(self.client.get(url + "3").data, b"confirmed-evidence")
+        self.assertEqual(self.client.get(url + "4").status_code, 404)
+        robot.mission_log = MissionLog()
+        self.assertEqual(self.client.get(url + "3").status_code, 404)
+
     def test_start_ready_without_review_tokens_and_controller_ack(self):
         self.configure();reply=self.client.post('/mission/start',json={})
         self.assertEqual(reply.status_code,202);self.assertTrue(reply.json['start_pending'])

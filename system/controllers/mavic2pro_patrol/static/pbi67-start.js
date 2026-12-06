@@ -25,7 +25,7 @@
         }
         observe(state){if(state==='searching'&&this.pending){this.pending=false;this.message='Controller reports searching.';}}
         async check(app){
-            try {const data=await this.request('/mission');app.missionState=data.mission_state;this.pending=!!data.start_pending;
+            try {const data=await this.request('/mission');if (!app.telemetry) app.missionState=data.mission_state;this.pending=!!data.start_pending;
                 this.message=data.start_error||(data.mission_state==='searching'?'Controller reports searching.':this.pending?'Start queued. Waiting for controller acknowledgment.':'Mission status refreshed.');
                 return true;
             }catch(error){this.message='Could not refresh mission status.';return false;}

@@ -2,12 +2,12 @@
 import json
 import uuid
 from threading import RLock
+from time import monotonic
 from urllib.parse import urlsplit
 from flask import g, jsonify, request
 from drone_state import MissionState
 from search_plan import search_plan
 from tasks import ProbabilitySearch
-from commands import MODIFIER_COMMANDS
 from probability_map import load_grid, GRID_PATH
 from spawn_location import random_spawn_position
 
@@ -19,6 +19,9 @@ class MissionStart:
         self.spawn_id = None
         self.spawn_started = 0.0
         self.error = None
+        self.reload_request = None
+        self.reload_sent = False
+        self.reload_deadline = 0
 
     def request(self, robot):
         if robot.state.mission_state != MissionState.READY:
@@ -73,6 +76,22 @@ class MissionStart:
             self.pending = False
             self.error = 'Person placement timed out. Check the person supervisor and try again.'
 
+    def consume_reload(self, robot):
+        """Publish at most one native reload, from the Webots controller thread."""
+        if self.reload_request is None or self.reload_sent:
+            return
+        if monotonic() >= self.reload_deadline:
+            self.reload_sent = True
+            return
+        log = robot.mission_log
+        if (robot.state.mission_state != MissionState.ENDED or self.pending
+                or log.run_id != self.reload_request["run_id"] or log.archive_status != "saved"):
+            return
+        # A disconnected client cannot tell whether an emitter message was sent.
+        # Never replay it automatically or on another HTTP request.
+        self.reload_sent = True
+        robot.spawn_emitter.send(json.dumps(self.reload_request).encode())
+
 
 _initialization_lock = RLock()
 
@@ -90,7 +109,7 @@ def install_start(app, get_robot):
 
     @app.before_request
     def serialize_start_configuration():
-        if request.method != 'POST' or request.path not in ('/mission', '/command', '/mission/start'):
+        if request.method != 'POST' or request.path not in ('/mission', '/mission/start'):
             return None
         if request.path == '/mission/start':
             expected = request.host_url.rstrip('/')
@@ -101,17 +120,8 @@ def install_start(app, get_robot):
                 return reject('Start requires a JSON object.', 400)
         robot = get_robot(); control = control_for(robot)
         control.lock.acquire(); g.pbi67_lock = control.lock
-        if request.path in ('/mission', '/command') and control.pending:
+        if request.path == '/mission' and control.pending:
             return reject('Mission start is pending; wait for the controller.')
-        incoming = request.get_json(silent=True)
-        if (request.path == '/command' and isinstance(incoming, dict)
-                and incoming.get('type') in ('transit', 'investigate')
-                and robot.state.mission_state in (MissionState.IDLE, MissionState.READY)):
-            return reject('Navigation requires a started mission.')
-        if (request.path == '/command' and isinstance(incoming, dict)
-                and incoming.get('type') in MODIFIER_COMMANDS
-                and robot.state.mission_state in (MissionState.IDLE, MissionState.READY)):
-            return reject('Search guidance requires a started mission.')
 
     @app.teardown_request
     def release_start_lock(error):
