@@ -9,8 +9,8 @@ class Battery:
         self.percent = 100
 
     def update(self, minutes):
-        # a full battery lasts 30 minutes, so take away the part we just used
-        self.percent = self.percent - (minutes / 30 * 100)
+        # a full battery lasts 1000 minutes, so take away the part we just used
+        self.percent = self.percent - (minutes / 1000 * 100)
 
         # battery can't go below 0
         if self.percent < 0:
